@@ -88,3 +88,6 @@ fastlane/test_output
 # https://github.com/johnno1962/injectionforxcode
 
 iOSInjectionProject/
+
+# google-10000 is not redistributable for commercial use; see SCRIPTS/data/SOURCES.md
+SCRIPTS/google-10000-english.txt
