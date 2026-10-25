@@ -57,3 +57,8 @@ struct BidiMap<F: Hashable, T: Hashable> {
         return forward[key]
     }
 }
+
+
+// initially inspired by https://holyswift.app/trie-in-swift-autocorrect-data-structure-now-you-know-what-to-blame/
+// but number of different decisions made to support Shavian novelties and the reqs of being within a keyboard extension
+

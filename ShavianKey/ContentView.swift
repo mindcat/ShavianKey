@@ -32,7 +32,7 @@ struct ContentView: View {
             Form {
                 Section(header: Text(localizedString("𐑒𐑰𐑚𐑹𐑛 𐑕𐑧𐑑𐑦𐑙𐑟", "Keyboard Settings"))) {
                     Toggle(localizedString("𐑐𐑮𐑧𐑓𐑦𐑙 (·𐑖𐑷𐑝𐑾𐑯)", "Proofing (Shavian)"), isOn: $proofing)
-                    Toggle(localizedString("𐑑𐑮𐑨𐑯𐑟𐑤𐑦𐑑𐑼𐑱𐑖𐑯 (QWERTY)", "Transliteration (QWERTY)"), isOn: $transliteration)
+                    Toggle(localizedString("𐑑𐑮𐑨𐑯𐑟𐑤𐑦𐑑𐑼𐑱𐑖𐑩𐑯 (QWERTY)", "Transliteration (QWERTY)"), isOn: $transliteration)
                     Toggle(localizedString("𐑛𐑦𐑤𐑰𐑑 𐑑 𐑞 𐑤𐑧𐑓𐑑 𐑝 𐑕𐑐𐑱𐑕", "Delete to the left of space"), isOn: $left_delete)
                 }
      

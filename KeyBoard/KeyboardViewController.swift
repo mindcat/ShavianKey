@@ -448,6 +448,7 @@ struct KeyboardView: View {
                     keyButton(key, alternateKey: pairDict[to: key])
                         .frame(width: keyWidth1x) // Use @State var
                 }
+                spaceKeyButton().frame(width: keyWidth1x)
                 deleteButton()
                     .frame(width: keyWidth1x) // Use @State var
             }
@@ -784,6 +785,32 @@ struct KeyboardView: View {
         .background(keyButtonStyle)
     }
     
+//    private func spaceButton() -> some View {
+//        Button(action: {}) {
+//            Image(systemName: "space")
+//                .font(.system(size: 20))
+//                .foregroundColor(colorScheme == .dark ? .white : .black)
+//                .frame(maxWidth: .infinity, maxHeight: .infinity)
+//        }.onTapGesture {
+//            let autotranslateActive = transliteration && autoTranslate && !transliterations.isEmpty
+//            let autocorrectActive = proofing && (predictionFlags.first ?? false) && !predictions.isEmpty
+//
+//            if autotranslateActive {
+//                replaceCurrentWord(with: transliterations[0], addSpace: true)
+//            } else if autocorrectActive {
+//                replaceCurrentWord(with: predictions[0], addSpace: true)
+//            } else {
+//                insertText(" ")
+//                updateSuggestions();
+//            }
+//
+//            playHaptic(style: .light)
+//        }
+//        .frame(height: 42)
+//        //.frame(maxWidth: 45)
+//        .background(keyButtonStyle)
+//    }
+    
     private func deleteButton() -> some View {
         // QWERTY delete button
         Image(systemName: "delete.left")
@@ -794,6 +821,7 @@ struct KeyboardView: View {
             .background(keyButtonStyle)
             .onTapGesture {
                 textDocumentProxy.deleteBackward()
+                updateSuggestions()
                 playHaptic(style: .medium)
             }
             .onLongPressGesture(minimumDuration: 0.4, maximumDistance: 10, pressing: { isPressing in
@@ -935,6 +963,12 @@ struct KeyboardView: View {
         }
         if word.lowercased() == "shavian" {
             return ["·𐑖𐑱𐑝𐑾𐑯", "𐑖𐑱𐑝𐑾𐑯"]
+        }
+        if word.lowercased() == "elijah" {
+            return ["·𐑦𐑤𐑲𐑡𐑩"]
+        }
+        if word.lowercased() == "nailea" {
+            return ["·𐑯𐑲𐑤𐑱𐑩"]
         }
 
         return []
