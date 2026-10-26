@@ -9,7 +9,9 @@
 
 import Foundation
 
-nonisolated struct UserDictionary: Codable, Equatable, Sendable {
+nonisolated struct UserDictionary: SharedFile {
+    static let fileName = "userdict.json"
+
     // new words start fairly common so they actually show up in predictions (score ~120)
     static let defaultFrequency: Double = 10_000
 
@@ -61,36 +63,45 @@ nonisolated struct UserDictionary: Codable, Equatable, Sendable {
     }
 }
 
-// loads/saves the JSON. Prefers the app group (shared with the app, needs Full Access) and falls
-// back to the keyboard's own container, so adding words still works without Full Access.
-@MainActor
-final class UserDictionaryStore {
-    nonisolated static let fileName = "userdict.json"
+// a small JSON file the keyboard and the app both use (userdict.json, learned.json)
+nonisolated protocol SharedFile: Codable, Equatable, Sendable {
+    static var fileName: String { get }
+    init()
+}
 
-    private(set) var dictionary: UserDictionary
+// loads/saves the JSON. Prefers the app group (shared with the app, needs Full Access) and falls
+// back to the keyboard's own container, so it still works without Full Access.
+@MainActor
+final class SharedFileStore<Value: SharedFile> {
+    private(set) var value: Value
     private let locations: [URL]
 
-    init(locations: [URL] = UserDictionaryStore.defaultLocations()) {
+    init(locations: [URL] = SharedFileStore.defaultLocations()) {
         self.locations = locations
-        self.dictionary = locations.lazy.compactMap(Self.load).first ?? UserDictionary()
+        self.value = locations.lazy.compactMap(Self.load).first ?? Value()
     }
 
     // pick up edits the other process (app <-> keyboard) saved. true if anything changed
     @discardableResult
     func reload() -> Bool {
-        let fresh = locations.lazy.compactMap(Self.load).first ?? UserDictionary()
-        guard fresh != dictionary else { return false }
-        dictionary = fresh
+        let fresh = locations.lazy.compactMap(Self.load).first ?? Value()
+        guard fresh != value else { return false }
+        value = fresh
         return true
     }
 
-    func update(_ change: (inout UserDictionary) -> Void) {
-        change(&dictionary)
+    func update(_ change: (inout Value) -> Void) {
+        change(&value)
         save()
     }
 
-    private func save() {
-        guard let json = try? JSONEncoder().encode(dictionary) else { return }
+    // for frequent small changes: the caller decides when to save
+    func modify(_ change: (inout Value) -> Void) {
+        change(&value)
+    }
+
+    func save() {
+        guard let json = try? JSONEncoder().encode(value) else { return }
         for url in locations {
             do {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -102,19 +113,25 @@ final class UserDictionaryStore {
         }
     }
 
-    private static func load(_ url: URL) -> UserDictionary? {
+    private static func load(_ url: URL) -> Value? {
         guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(UserDictionary.self, from: data)
+        return try? JSONDecoder().decode(Value.self, from: data)
     }
 
     nonisolated static func defaultLocations() -> [URL] {
         var urls: [URL] = []
         if let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: SharedSettings.appGroupID) {
-            urls.append(group.appendingPathComponent("Dictionary").appendingPathComponent(fileName))
+            urls.append(group.appendingPathComponent("Dictionary").appendingPathComponent(Value.fileName))
         }
         if let local = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
-            urls.append(local.appendingPathComponent(fileName))
+            urls.append(local.appendingPathComponent(Value.fileName))
         }
         return urls
     }
+}
+
+typealias UserDictionaryStore = SharedFileStore<UserDictionary>
+
+extension SharedFileStore where Value == UserDictionary {
+    var dictionary: UserDictionary { value }
 }

@@ -48,6 +48,11 @@ class KeyboardViewController: UIInputViewController {
         state?.refresh()
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        state?.saveLearning()
+    }
+
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
         // cursor moved / field switched / pasted: suggestions would be stale otherwise

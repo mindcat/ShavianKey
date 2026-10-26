@@ -53,6 +53,7 @@ final class KeyboardState {
     var proof: ProofResult = .empty
     var dictButtonState: DictButtonState = .plus
     @ObservationIgnored private var proofedWord: String? = nil  // the word `proof` belongs to
+    @ObservationIgnored private var proofedContext: [String] = []  // and the words before it
     @ObservationIgnored private var proofTask: Task<Void, Never>? = nil
 
     // dictionary: bundled lexicon + transliteration table (both mmapped) + the user's edits
@@ -62,6 +63,12 @@ final class KeyboardState {
     @ObservationIgnored private let userDictionary = UserDictionaryStore()
     @ObservationIgnored private var proofer: Proofer
     @ObservationIgnored private var transliteration: Transliteration
+    // next-word prediction: bundled n-grams + what's learned from typing
+    @ObservationIgnored private var ngrams: NGramModel?
+    @ObservationIgnored private let learnedStore = LearnedStore()
+    @ObservationIgnored private var predictor: Predictor
+    @ObservationIgnored private var lastLearned: (word: String, context: [String], at: String)? = nil
+    @ObservationIgnored private var unsavedLearning = 0
 
     // backspace right after an autocorrect puts the typed word back (and space won't redo it)
     @ObservationIgnored private var lastAutocorrect: (original: String, replacement: String)? = nil
@@ -92,15 +99,24 @@ final class KeyboardState {
         self.proxy = proxy
         let lexicon = Lexicon.bundled(dialect: dialect)
         let transliterator = Transliterator.bundled(dialect: dialect)
+        let ngrams = NGramModel.bundled(dialect: dialect)
         self.lexicon = lexicon
         self.transliterator = transliterator
-        self.proofer = Proofer(vocabulary: Vocabulary(lexicon: lexicon, user: userDictionary.dictionary))
-        self.transliteration = Transliteration(bundled: transliterator, user: userDictionary.dictionary)
+        self.ngrams = ngrams
+        let vocabulary = Vocabulary(lexicon: lexicon, user: userDictionary.dictionary)
+        let learned = learnedStore.value
+        self.proofer = Proofer(vocabulary: vocabulary, learned: learned)
+        self.transliteration = Transliteration(bundled: transliterator, user: userDictionary.dictionary, learned: learned)
+        self.predictor = Predictor(ngrams: ngrams, vocabulary: vocabulary, learned: learned)
     }
 
     // read fresh every time, the app can flip these while the keyboard process is alive
     var proofing: Bool { SharedSettings.bool(SharedSettings.Key.proofing) }
     var transliterationOn: Bool { SharedSettings.bool(SharedSettings.Key.transliteration) }
+    // not in fields where words aren't words
+    private var learningOn: Bool {
+        SharedSettings.bool(SharedSettings.Key.learning) && ![.URL, .emailAddress].contains(proxy.keyboardType ?? .default)
+    }
 
     // the app may have changed the dialect since the keyboard was last shown
     // also picks up word list edits made in the app
@@ -112,15 +128,28 @@ final class KeyboardState {
             self.dialect = dialect
             lexicon = lexicon?.with(dialect: dialect)
             transliterator = transliterator?.with(dialect: dialect)
+            ngrams = ngrams?.with(dialect: dialect)
         }
-        if userDictionary.reload() || dialectChanged {
+        // the app may have cleared what's learned (unsaved learning was saved when the keyboard hid)
+        let learnedChanged = learnedStore.reload()
+        if userDictionary.reload() || dialectChanged || learnedChanged {
             rebuildDictionaries()
         }
     }
 
+    // when the keyboard goes away; learning is otherwise saved every few words
+    func saveLearning() {
+        guard unsavedLearning > 0 else { return }
+        learnedStore.save()
+        unsavedLearning = 0
+    }
+
     private func rebuildDictionaries() {
-        proofer = Proofer(vocabulary: Vocabulary(lexicon: lexicon, user: userDictionary.dictionary))
-        transliteration = Transliteration(bundled: transliterator, user: userDictionary.dictionary)
+        let vocabulary = Vocabulary(lexicon: lexicon, user: userDictionary.dictionary)
+        let learned = learnedStore.value
+        proofer = Proofer(vocabulary: vocabulary, learned: learned)
+        transliteration = Transliteration(bundled: transliterator, user: userDictionary.dictionary, learned: learned)
+        predictor = Predictor(ngrams: ngrams, vocabulary: vocabulary, learned: learned)
         proofedWord = nil
     }
 
@@ -259,6 +288,17 @@ final class KeyboardState {
 
         for _ in 0..<(last.replacement.count + 1) {
             proxy.deleteBackward()
+        }
+        if learningOn {
+            learnedStore.modify { learned in
+                if let learnt = lastLearned, learnt.word == last.replacement {
+                    learned.unlearn(learnt.word, after: learnt.context)
+                }
+                learned.reject(last.original, correctedTo: last.replacement)
+            }
+            lastLearned = nil
+            learningChanged()
+            rebuildDictionaries()
         }
         insertText(last.original)
         rejectedAutocorrect = last.original
@@ -494,26 +534,45 @@ final class KeyboardState {
         !wordDots.contains(c) && (c.isPunctuation || c.isSymbol)
     }
 
+    // the words before the current one, as n-gram context
+    private var context: [String] {
+        NGramModel.context(before: (proxy.documentContextBeforeInput ?? "").dropLast(currentWord.count))
+    }
+
     private func updatePredictions(keepDictButton: DictButtonState? = nil) {
         guard proofing else { return }
         let word = currentWord
-        if word == proofedWord { return } // No change
+        let context = self.context
+        if word == proofedWord && context == proofedContext { return } // No change
 
         proofTask?.cancel()
+        // nothing typed yet: what's likely next. a few binary searches, fine on the main thread
+        if word.isEmpty {
+            proof = .predictions(predictor.predictions(after: context))
+            proofedWord = word
+            proofedContext = context
+            dictButtonState = keepDictButton ?? .plus
+            return
+        }
         guard ShavianText.isProofable(word) else {
             proof = .empty
             proofedWord = word
+            proofedContext = context
             dictButtonState = keepDictButton ?? .plus
             return
         }
 
         // proofing walks the trie, keep it off the main thread so typing never stutters
         let proofer = self.proofer
+        let predictor = self.predictor
         proofTask = Task { [weak self] in
-            let result = await Task.detached(priority: .userInitiated) { proofer.proof(word) }.value
+            let result = await Task.detached(priority: .userInitiated) {
+                proofer.proof(word, context: predictor.successors(after: context))
+            }.value
             guard let self, !Task.isCancelled, self.currentWord == word else { return }
             self.proof = result
             self.proofedWord = word
+            self.proofedContext = context
             self.dictButtonState = keepDictButton ?? (result.wordExists ? .checked : .plus)
         }
     }
@@ -527,8 +586,46 @@ final class KeyboardState {
         transliterations = transliteration.options(for: currentWord, sentenceStart: atSentenceStart)
     }
 
+    // QWERTY bar: the chosen spelling, remembered so a habitual choice comes first
+    func pickTransliteration(_ shavian: String) {
+        let english = currentWord
+        if learningOn && !english.isEmpty {
+            learnedStore.modify { $0.pick(shavian, for: english) }
+            learningChanged()
+            rebuildDictionaries()
+        }
+        replaceCurrentWord(with: shavian, addSpace: true)
+    }
+
+    // every insertion goes through here, so this is where finished words are learned:
+    // the text ends the word being typed (space, punctuation, return), possibly with its last part
+    // ("𐑣𐑧𐑤𐑴 " from a suggestion, after the typed letters were deleted)
     private func insertText(_ text: String) {
+        if let end = text.firstIndex(where: { $0.isWhitespace || Self.isWordBoundaryPunctuation($0) }) {
+            learnWord(endingWith: String(text[..<end]))
+        }
         proxy.insertText(text)
+    }
+
+    private func learnWord(endingWith tail: String) {
+        guard learningOn else { return }
+        let before = proxy.documentContextBeforeInput ?? ""
+        let typed = getCurrentWord()
+        let word = ShavianText.normalize(typed + tail)
+        // the same spot twice (a double tap swapping . for its pair) is one word
+        guard ShavianText.isProofable(word), lastLearned?.at != before + tail else { return }
+        let context = NGramModel.context(before: before.dropLast(typed.count))
+        learnedStore.modify { $0.learn(word, after: context) }
+        lastLearned = (word, context, before + tail)
+        learningChanged()
+        rebuildDictionaries()  // cheap: the model is copy-on-write, the proofer's cost table is 49×49
+    }
+
+    private func learningChanged() {
+        unsavedLearning += 1
+        if unsavedLearning >= 20 {
+            saveLearning()
+        }
     }
 }
 

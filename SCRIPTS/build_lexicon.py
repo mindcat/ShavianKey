@@ -7,6 +7,8 @@ ShavianKey lexicon pipeline (stdlib only).
     python3 SCRIPTS/build_lexicon.py all        # both
     python3 SCRIPTS/build_lexicon.py fold USERDICT.json   # fold keyboard user edits (words + taught spellings) into custom.tsv
     python3 SCRIPTS/build_lexicon.py lookup WORD          # read lexicon.bin back (sanity check)
+    python3 SCRIPTS/build_lexicon.py predict WORD WORD    # next words after a context, from ngram.bin
+    python3 SCRIPTS/build_lexicon.py count eng_sentences.tsv.bz2   # tatoeba export -> SCRIPTS/data/tatoeba/eng-ngrams.tsv.gz
 
 Source dictionaries (SCRIPTS/lexicon/, plain text, hand-editable):
     general.tsv      ordinary words
@@ -36,6 +38,17 @@ Compiled outputs (KeyBoard/Resources/, little endian, mmapped by the keyboard):
         blob    records "english\\tshaw\\tshaw..." (utf-8), best option first for british.
                 if american orders them differently the record continues "\\nshaw\\tshaw..."
 
+    ngram.bin   next-word prediction, from tatoeba's english sentences mapped to shavian:
+        header  "SHNG", u16 version, u16 0, u32 words, u32 contexts1, u32 contexts2, u32 successors, u32 blob, u32 0
+        words   u32 offsets × (words + 1) into the blob; word ids are in utf-8 byte order. besides
+                shavian words: "*" (no context: overall most common), "," (after , ; :),
+                "<s>" (sentence start), "·" (any name)
+        ctx1    (u16 word, u16 0, u32 first successor) × (contexts1 + 1), sorted by word
+        ctx2    (u16 word, u16 word, u32 first successor) × (contexts2 + 1), sorted
+        succ    (u16 word, u8 british score, u8 american score) × successors; score 0 = not in that
+                dialect, else 255 + 16·log2(p(next | context))
+        blob    the words, utf-8
+
     reverse.bin   shavian -> english (app only, ShavianKey/Resources/), same layout as translit.bin:
                   records "shaw\\tenglish\\tenglish...", keyed by the full word (dot included),
                   most common english spelling first
@@ -52,6 +65,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 READLEX = ROOT / "SCRIPTS/data/readlex/readlex.json.gz"  # upstream ReadLex: the base, with per-sense BNC counts
 SHAW_SPELL = ROOT / "SCRIPTS/data/shaw-spell/readlex.json.gz"  # ReadLex + shaw-spell patches: new words only
+TATOEBA = ROOT / "SCRIPTS/data/tatoeba/eng-ngrams.tsv.gz"
 ENWIKI = ROOT / "SCRIPTS/data/wikipedia-word-frequency/enwiki-2023-04-13.txt"
 LEXICON_DIR = ROOT / "SCRIPTS/lexicon"
 RESOURCES = ROOT / "KeyBoard/Resources"
@@ -69,6 +83,7 @@ FLAG_FILES = {PLAIN: "general.tsv", PROPER: "proper.tsv", INITIALISM: "initialis
 
 LEXICON_VERSION = 2
 TRANSLIT_VERSION = 2
+NGRAM_VERSION = 1
 NODE = struct.Struct("<IBBBB3B3BH")
 SCORE_SCALE = 9.0  # u8 score = log2(1 + per-billion) * SCORE_SCALE; "the" lands around 230
 
@@ -281,6 +296,65 @@ def parse_pair(text):
     return float(gb), float(us or gb)
 
 
+# MARK: - count (tatoeba sentences -> english n-gram counts)
+
+SENTENCE, COMMA, NAME, ANY = "<s>", ",", "·", "*"
+TOKEN = None  # compiled on first use
+
+
+def tokens(sentence):
+    """"Tom's here, I think." -> [<s>, Tom's, here, ",", I, think, <s>]; None marks a break (numbers,
+    symbols) that no n-gram may span"""
+    import re
+    global TOKEN
+    TOKEN = TOKEN or re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*|[.!?]+|[,;:]|\S")
+    out = [SENTENCE]
+    for m in TOKEN.finditer(sentence.replace("’", "'")):
+        tok = m.group()
+        if tok[0].isalpha():
+            out.append(tok)
+        elif tok[0] in ".!?":
+            out.append(SENTENCE)
+        elif tok in ",;:":
+            out.append(COMMA)
+        elif tok not in "\"'()-–—":
+            out.append(None)
+    return out
+
+
+def count(export_path):
+    """english uni/bi/trigram counts. a word that's mostly capitalised mid-sentence is a name and
+    written Capitalised (Tom, Boston, English); everything else is lowercased."""
+    import bz2
+    sentences = [line.split("\t", 2)[2] for line in bz2.open(export_path, "rt") if line.count("\t") >= 2]
+    capital, lower = defaultdict(int), defaultdict(int)
+    for s in sentences:
+        toks = tokens(s)
+        for prev, tok in zip(toks, toks[1:]):
+            if tok and tok[0].isalpha() and prev not in (SENTENCE, None):
+                (capital if tok[0].isupper() else lower)[tok.lower()] += 1
+    names = {w for w, c in capital.items() if w != "i" and c >= 4 * lower.get(w, 0)}
+
+    grams = [defaultdict(int) for _ in range(3)]
+    for s in sentences:
+        seq = [t if t in (SENTENCE, COMMA, None) else t.lower().capitalize() if t.lower() in names else t.lower()
+               for t in tokens(s)]
+        if seq[-1] != SENTENCE:
+            seq.append(SENTENCE)
+        for n in range(3):
+            for i in range(len(seq) - n):
+                g = seq[i:i + n + 1]
+                if None not in g and g[-1] != SENTENCE and not (n and SENTENCE in g[1:]):
+                    grams[n][tuple(g)] += 1
+
+    TATOEBA.parent.mkdir(parents=True, exist_ok=True)
+    lines = [f"# english n-grams from tatoeba ({len(sentences)} sentences): words TAB count. counts below 2 dropped"]
+    for n in range(3):
+        lines += [f"{' '.join(g)}\t{c}" for g, c in sorted(grams[n].items(), key=lambda kv: (-kv[1], kv[0])) if c >= 2]
+    TATOEBA.write_bytes(gzip.compress(("\n".join(lines) + "\n").encode(), mtime=0))
+    print(f"{TATOEBA.name}: {len(lines) - 1} n-grams from {len(sentences)} sentences, {len(names)} names")
+
+
 # MARK: - compile
 
 def read_tsvs():
@@ -396,6 +470,120 @@ def compile_reverse(words):
     print(f"reverse.bin: {len(records)} shavian words")
 
 
+# a context needs this many sightings, and keeps its most likely successors
+NGRAM_LIMITS = {1: (3, 12), 2: (10, 6)}
+NGRAM_TRIGRAM_GAIN = 16  # p at least doubles vs the last word alone
+NGRAM_NAME_PENALTY = 48  # tatoeba is mostly about Tom and Mary: names rank 8x lower as predictions
+
+
+def ngram_score(p):
+    return max(1, min(255, round(255 + 16 * math.log2(p))))
+
+
+def english_to_shavian(words):
+    """english -> (best plain-or-any spelling, best proper spelling) per dialect, from the tsvs"""
+    options = defaultdict(dict)
+    for shaw, (_, english) in words.items():
+        for w, pb in english.items():
+            options[w.lower()][shaw] = pb
+    mapping = [{}, {}]
+    for w, opts in options.items():
+        for d in (GB, US):
+            ranked = sorted(opts, key=lambda s: (-opts[s][d], s))
+            plain = [s for s in ranked if split_prefix(s)[0] == PLAIN] or ranked
+            proper = [s for s in ranked if split_prefix(s)[0] == PROPER] or ranked
+            mapping[d][w] = (plain[0], proper[0])
+    return mapping
+
+
+def compile_ngrams(words):
+    mapping = english_to_shavian(words)
+    specials = {SENTENCE: SENTENCE, COMMA: COMMA}
+    # dialect -> context tuple -> next -> count
+    counts = [defaultdict(lambda: defaultdict(int)), defaultdict(lambda: defaultdict(int))]
+    for line in gzip.decompress(TATOEBA.read_bytes()).decode().splitlines():
+        if line.startswith("#"):
+            continue
+        gram, c = line.rsplit("\t", 1)
+        gram, c = gram.split(" "), int(c)
+        for d in (GB, US):
+            shaw = []
+            for tok in gram:
+                if tok in specials:
+                    shaw.append(specials[tok])
+                elif (m := mapping[d].get(tok.lower())):
+                    shaw.append(m[1] if tok[0].isupper() else m[0])
+                else:
+                    break
+            else:
+                *ctx, nxt = shaw
+                ctxs = [tuple(ctx) or (ANY,)]
+                generic = tuple(NAME if s.startswith(NAMING_DOT) else s for s in ctx)
+                if generic != tuple(ctx):
+                    ctxs.append(generic)  # any name works as context: "· 𐑦𐑟" for "Tom is", "Ann is"
+                for k in ctxs:
+                    counts[d][k][nxt] += c
+
+    tables = {1: {}, 2: {}}  # order -> context -> {next: [gb score, us score]}
+    for d in (GB, US):
+        for ctx, nexts in counts[d].items():
+            min_total, keep = NGRAM_LIMITS[len(ctx)]
+            total = sum(nexts.values())
+            if total < min_total:
+                continue
+            candidates = [(n, c) for n, c in nexts.items() if c >= 2 and n not in (COMMA, SENTENCE)]
+            scored = []
+            for n, c in candidates:
+                s = ngram_score(c / total) - (NGRAM_NAME_PENALTY if n.startswith(NAMING_DOT) else 0)
+                scored.append((max(1, s), n))
+            scored.sort(key=lambda x: (-x[0], x[1]))
+            for s, n in scored[:keep]:
+                tables[len(ctx)].setdefault(ctx, {}).setdefault(n, [0, 0])[d] = s
+
+    # a two-word context only earns its bytes where it says more than its last word alone
+    for ctx in list(tables[2]):
+        backoff = tables[1].get(ctx[1:], {})
+        kept = {n: s for n, s in tables[2][ctx].items()
+                if any(s[d] and s[d] >= backoff.get(n, [0, 0])[d] + NGRAM_TRIGRAM_GAIN for d in (GB, US))}
+        if kept:
+            tables[2][ctx] = kept
+        else:
+            del tables[2][ctx]
+
+    vocab = sorted({w for order in tables.values() for ctx, nexts in order.items() for w in (*ctx, *nexts)},
+                   key=lambda s: s.encode())
+    assert len(vocab) < 65536
+    ids = {w: i for i, w in enumerate(vocab)}
+
+    succ = bytearray()
+    def successors(nexts):
+        start = len(succ) // 4
+        for n, (gb, us) in sorted(nexts.items(), key=lambda kv: (-max(kv[1]), kv[0])):
+            succ.extend(struct.pack("<HBB", ids[n], gb, us))
+        return start
+
+    ctx1, ctx2 = bytearray(), bytearray()
+    for ctx in sorted(tables[1], key=lambda k: ids[k[0]]):
+        ctx1 += struct.pack("<HHI", ids[ctx[0]], 0, successors(tables[1][ctx]))
+    ctx1 += struct.pack("<HHI", 0xFFFF, 0, len(succ) // 4)
+    for ctx in sorted(tables[2], key=lambda k: (ids[k[0]], ids[k[1]])):
+        ctx2 += struct.pack("<HHI", ids[ctx[0]], ids[ctx[1]], successors(tables[2][ctx]))
+    ctx2 += struct.pack("<HHI", 0xFFFF, 0xFFFF, len(succ) // 4)
+
+    offsets, blob = [], bytearray()
+    for w in vocab:
+        offsets.append(len(blob))
+        blob += w.encode()
+    offsets.append(len(blob))
+
+    out = bytearray(struct.pack("<4sHHIIIIII", b"SHNG", NGRAM_VERSION, 0, len(vocab), len(tables[1]), len(tables[2]),
+                                len(succ) // 4, len(blob), 0))
+    out += struct.pack(f"<{len(offsets)}I", *offsets) + ctx1 + ctx2 + succ + blob
+    (RESOURCES / "ngram.bin").write_bytes(out)
+    print(f"ngram.bin: {len(vocab)} words, {len(tables[1])} + {len(tables[2])} contexts, "
+          f"{len(succ) // 4} successors, {len(out) / 1e6:.2f} MB")
+
+
 def write_records(path, records):
     """sorted utf-8 records -> the SHTR layout both translit.bin and reverse.bin use"""
     offsets, blob = [], bytearray()
@@ -415,6 +603,7 @@ def compile_all():
     compile_lexicon(words)
     compile_translit(words)
     compile_reverse(words)
+    compile_ngrams(words)
 
 
 # MARK: - fold user edits back into custom.tsv
@@ -485,6 +674,41 @@ def lookup(word):
           + f"; best below {best}, {count} children")
 
 
+# MARK: - predict (reads ngram.bin back, same backoff as the Swift reader)
+
+def predict(context, dialect=GB, limit=6):
+    data = (RESOURCES / "ngram.bin").read_bytes()
+    magic, version, _, nwords, n1, n2, nsucc, nblob, _ = struct.unpack_from("<4sHHIIIIII", data, 0)
+    assert magic == b"SHNG" and version == NGRAM_VERSION
+    offsets = struct.unpack_from(f"<{nwords + 1}I", data, 32)
+    at1 = 32 + 4 * (nwords + 1)
+    at2 = at1 + 8 * (n1 + 1)
+    at_succ = at2 + 8 * (n2 + 1)
+    at_blob = at_succ + 4 * nsucc
+    vocab = [data[at_blob + offsets[i]:at_blob + offsets[i + 1]].decode() for i in range(nwords)]
+    ids = {w: i for i, w in enumerate(vocab)}
+    rec1 = {struct.unpack_from("<H", data, at1 + 8 * i)[0]: i for i in range(n1)}
+    rec2 = {struct.unpack_from("<HH", data, at2 + 8 * i): i for i in range(n2)}
+
+    def successors(at, i):
+        first, end = struct.unpack_from("<I", data, at + 8 * i + 4)[0], struct.unpack_from("<I", data, at + 8 * i + 12)[0]
+        out = {}
+        for k in range(first, end):
+            w, *s = struct.unpack_from("<HBB", data, at_succ + 4 * k)
+            if s[dialect]:
+                out[vocab[w]] = s[dialect]
+        return out
+
+    ctx = [NAME if c.startswith(NAMING_DOT) and c not in ids else c for c in context][-2:]
+    scores = {}
+    if len(ctx) == 2 and (ids.get(ctx[0]), ids.get(ctx[1])) in rec2:
+        scores = successors(at2, rec2[(ids[ctx[0]], ids[ctx[1]])])
+    last = ids.get(ctx[-1]) if ctx else ids[ANY]
+    for w, s in successors(at1, rec1.get(last, rec1[ids[ANY]])).items():
+        scores[w] = max(scores.get(w, 0), s)
+    return sorted(scores.items(), key=lambda kv: -kv[1])[:limit]
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "all"
     if cmd == "extract":
@@ -494,6 +718,10 @@ if __name__ == "__main__":
     elif cmd == "all":
         extract()
         compile_all()
+    elif cmd == "predict":
+        print(predict(sys.argv[2:]))
+    elif cmd == "count":
+        count(sys.argv[2])
     elif cmd == "fold":
         fold(sys.argv[2])
     elif cmd == "lookup":

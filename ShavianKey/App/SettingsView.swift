@@ -16,6 +16,10 @@ struct SettingsView: View {
     @AppStorage(SharedSettings.Key.leftDelete, store: SharedSettings.defaults) private var leftDelete = true
     @AppStorage(SharedSettings.Key.dialect, store: SharedSettings.defaults) private var dialect: Dialect = .british
     @AppStorage(SharedSettings.Key.font, store: SharedSettings.defaults) private var font: ShavianFont = .default
+    @AppStorage(SharedSettings.Key.learning, store: SharedSettings.defaults) private var learning = true
+    @State private var learned = LearnedModel()
+    @State private var confirmForget = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Form {
@@ -67,6 +71,8 @@ struct SettingsView: View {
                            "Which spelling comes first when there are two: 𐑭𐑓𐑑𐑼 / 𐑨𐑓𐑑𐑼, 𐑢𐑪𐑟 / 𐑢𐑳𐑟. Both are always accepted."))
             }
 
+            learningSection
+
             setup
 
             Section(style("𐑘𐑹 𐑲𐑒𐑪𐑯𐑟", "Your icons")) {
@@ -88,6 +94,37 @@ struct SettingsView: View {
         }
         .navigationTitle(style("𐑕𐑧𐑑𐑦𐑙𐑟", "Settings"))
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { learned = LearnedStore().value }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active { learned = LearnedStore().value }
+        }
+    }
+
+    // MARK: - Learning
+
+    private var learningSection: some View {
+        Section {
+            Toggle(style("𐑤𐑻𐑯 𐑓𐑮𐑪𐑥 𐑥𐑲 𐑑𐑲𐑐𐑦𐑙", "Learn from my typing"), isOn: $learning)
+            Text(style("\(learned.words.count) 𐑢𐑻𐑛𐑟, \(learned.pairCount) 𐑢𐑻𐑛 𐑐𐑺𐑟",
+                       "\(learned.words.count) words, \(learned.pairCount) word pairs"))
+                .foregroundStyle(.secondary)
+            Button(style("𐑓𐑼𐑜𐑧𐑑 𐑢𐑪𐑑𐑕 𐑤𐑻𐑯𐑑", "Forget what's learned"), role: .destructive) {
+                confirmForget = true
+            }
+            .disabled(learned.isEmpty)
+            .confirmationDialog(style("𐑓𐑼𐑜𐑧𐑑 𐑢𐑪𐑑𐑕 𐑤𐑻𐑯𐑑?", "Forget what's learned?"), isPresented: $confirmForget, titleVisibility: .visible) {
+                Button(style("𐑓𐑼𐑜𐑧𐑑", "Forget"), role: .destructive) {
+                    let store = LearnedStore()
+                    store.update { $0 = LearnedModel() }
+                    learned = store.value
+                }
+            }
+        } header: {
+            Text(style("𐑤𐑻𐑯𐑦𐑙", "Learning"))
+        } footer: {
+            Text(style("𐑞 𐑒𐑰𐑚𐑹𐑛 𐑮𐑦𐑥𐑧𐑥𐑚𐑼𐑟 𐑞 𐑢𐑻𐑛𐑟 𐑿 𐑿𐑟 𐑯 𐑢𐑦𐑗 𐑒𐑳𐑥 𐑑𐑩𐑜𐑧𐑞𐑼, 𐑪𐑯 𐑞𐑦𐑕 𐑓𐑴𐑯 𐑴𐑯𐑤𐑦. 𐑢𐑦𐑞𐑬𐑑 𐑓𐑫𐑤 𐑨𐑒𐑕𐑧𐑕 𐑞𐑦𐑕 𐑨𐑐 𐑒𐑭𐑯𐑑 𐑕𐑰 𐑹 𐑒𐑤𐑽 𐑦𐑑.",
+                       "The keyboard remembers the words you use and which go together, on this phone only. Without Full Access this app can't see or clear it."))
+        }
     }
 
     // MARK: - Setup
@@ -161,6 +198,8 @@ struct Credit: Identifiable {
                shavianRole: "·𐑖𐑱𐑝𐑾𐑯 𐑛𐑦𐑒𐑖𐑩𐑯𐑼𐑦 𐑛𐑱𐑑𐑩", licenceFile: "ReadLex-LICENSE.txt"),
         Credit(name: "shaw-spell", role: "About 2,700 more words, used with the author's permission",
                shavianRole: "𐑩𐑚𐑬𐑑 2,700 𐑥𐑹 𐑢𐑻𐑛𐑟", licenceFile: "shaw-spell-NOTICE.txt"),
+        Credit(name: "Tatoeba", role: "Sentences behind next-word predictions (CC BY 2.0 FR)",
+               shavianRole: "𐑕𐑧𐑯𐑑𐑩𐑯𐑕𐑩𐑟 𐑚𐑦𐑣𐑲𐑯𐑛 𐑯𐑧𐑒𐑕𐑑-𐑢𐑻𐑛 𐑐𐑮𐑦𐑛𐑦𐑒𐑖𐑩𐑯𐑟", licenceFile: "Tatoeba-LICENSE.txt"),
         Credit(name: "wikipedia-word-frequency", role: "Word frequencies from Wikipedia (MIT)",
                shavianRole: "𐑢𐑻𐑛 𐑓𐑮𐑰𐑒𐑢𐑩𐑯𐑕𐑦𐑟 𐑓𐑮𐑪𐑥 ·𐑢𐑦𐑒𐑦𐑐𐑰𐑛𐑾", licenceFile: "enwiki-LICENSE.txt"),
         Credit(name: "Inter Alia", role: "Font (SIL OFL 1.1)", shavianRole: "𐑓𐑪𐑯𐑑", licenceFile: "InterAlia-OFL.txt"),

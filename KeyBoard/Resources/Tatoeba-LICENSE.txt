@@ -1,0 +1,11 @@
+Next-word predictions are built from English sentences of the Tatoeba Project
+(https://tatoeba.org), export of 2026-10-24, used under the Creative Commons
+Attribution 2.0 France licence (CC BY 2.0 FR):
+https://creativecommons.org/licenses/by/2.0/fr/deed.en
+
+Changes: the sentences were reduced to counts of one, two and three word sequences,
+names were grouped, and the words were respelled in Shavian with the ReadLex
+dictionary. No sentences are included.
+
+Tatoeba sentences are contributed by Tatoeba's members; see https://tatoeba.org
+for authorship of individual sentences.

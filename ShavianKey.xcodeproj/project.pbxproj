@@ -46,7 +46,9 @@
 			membershipExceptions = (
 				DataStructs.swift,
 				Keymap.swift,
+				Lexicon/Learning.swift,
 				Lexicon/Lexicon.swift,
+				Lexicon/NGramModel.swift,
 				Lexicon/Proofer.swift,
 				Lexicon/ShavianText.swift,
 				Lexicon/Transliterator.swift,
@@ -66,7 +68,9 @@
 			membershipExceptions = (
 				DataStructs.swift,
 				Keymap.swift,
+				Lexicon/Learning.swift,
 				Lexicon/Lexicon.swift,
+				Lexicon/NGramModel.swift,
 				Lexicon/Proofer.swift,
 				Lexicon/ShavianText.swift,
 				Lexicon/Transliterator.swift,

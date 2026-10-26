@@ -17,6 +17,7 @@ nonisolated enum SharedSettings {
         static let leftDelete = "left_delete"
         static let dialect = "dialect"              // Dialect.rawValue
         static let font = "font"                    // ShavianFont.rawValue
+        static let learning = "learning"            // learn from the user's typing (learned.json)
     }
 
     // matches the @AppStorage defaults, UserDefaults.bool would say false for unset keys

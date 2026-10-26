@@ -94,6 +94,7 @@ nonisolated final class Transliterator: Sendable {
 nonisolated struct Transliteration: Sendable {
     let bundled: Transliterator?
     let user: UserDictionary
+    var learned = LearnedModel()
 
     // `sentenceStart`: the word follows nothing or . ! ?, so its capital letter says nothing
     func options(for typed: String, sentenceStart: Bool) -> [String] {
@@ -101,7 +102,13 @@ nonisolated struct Transliteration: Sendable {
         if options.isEmpty {
             options = compound(typed)
         }
-        return Self.ordered(options, typed: typed, sentenceStart: sentenceStart)
+        options = Self.ordered(options, typed: typed, sentenceStart: sentenceStart)
+        // the option the user keeps picking comes first, unless they taught one outright
+        if user.transliterations[typed.lowercased()] == nil, let favourite = learned.favourite(for: typed),
+           let i = options.firstIndex(of: favourite) {
+            options.insert(options.remove(at: i), at: 0)
+        }
+        return options
     }
 
     private func lookup(_ english: String) -> [String] {

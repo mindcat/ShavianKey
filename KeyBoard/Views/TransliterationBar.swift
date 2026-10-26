@@ -68,7 +68,7 @@ struct TransliterationBar: View {
                 ForEach(Array(state.transliterations.enumerated()), id: \.element) { i, shavianWord in
                     let highlighted = i == 0 && state.autoTranslate
                     Button(action: {
-                        state.replaceCurrentWord(with: shavianWord, addSpace: true)
+                        state.pickTransliteration(shavianWord)
                         Haptics.play(.light)
                     }) {
                         Text(shavianWord)

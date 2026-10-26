@@ -76,6 +76,15 @@ nonisolated struct ProofResult: Equatable, Sendable {
     var wordExists = false
 
     static let empty = ProofResult()
+
+    // before a word is started: the likely next words, best in the center
+    static func predictions(_ words: [String]) -> ProofResult {
+        var result = ProofResult()
+        for (slot, word) in zip([0, 1, 2], words) {
+            result.slots[slot] = Slot(text: word, label: word)
+        }
+        return result
+    }
 }
 
 // MARK: - Proofer
@@ -87,12 +96,18 @@ nonisolated struct Proofer: Sendable {
     static let completionPenalty = 20
     // how far ahead the top correction must be to autocorrect without asking
     static let autocorrectMargin = 10
+    // rank points the most likely next word gets from context (scaled down for less likely ones)
+    static let contextWeight = 40
+    // where a familiar unknown word ranks before its boost, about a word like 𐑒𐑨𐑥𐑼𐑩
+    static let familiarScore = 100
 
     let vocabulary: Vocabulary
+    let learned: LearnedModel
     let costs: EditCosts?
 
-    init(vocabulary: Vocabulary) {
+    init(vocabulary: Vocabulary, learned: LearnedModel = LearnedModel()) {
         self.vocabulary = vocabulary
+        self.learned = learned
         self.costs = vocabulary.lexicon.map { $0.makeCosts(substitution: ShavianTypos.substitutionCost) }
     }
 
@@ -105,13 +120,20 @@ nonisolated struct Proofer: Sendable {
         }
     }
 
-    func proof(_ word: String) -> ProofResult {
+    // `context`: what's likely to come next here (Predictor.successors). it and the user's habits
+    // only reorder the bar; whether space autocorrects is decided without them
+    func proof(_ word: String, context: [Suggestion] = []) -> ProofResult {
         let word = ShavianText.normalize(word)
         guard ShavianText.isProofable(word) else { return .empty }
 
         var result = ProofResult()
         result.wordExists = vocabulary.contains(word)
         result.slots[2] = ProofResult.Slot(text: word, label: "«\(word)»")  // keep exactly what was typed
+
+        let likely = Dictionary(context.map { ($0.word, $0.score) }, uniquingKeysWith: max)
+        func boost(_ candidate: String) -> Int {
+            (likely[candidate] ?? 0) * Self.contextWeight / 255 + learned.boost(for: candidate)
+        }
 
         struct Candidate {
             let word: String
@@ -133,6 +155,24 @@ nonisolated struct Proofer: Sendable {
         for s in vocabulary.completions(of: word, limit: 6) {
             offer(Candidate(word: s.word, rank: s.score - Self.completionPenalty, cost: nil))
         }
+        // likely next words and words the user types a lot, even when they're too rare for the top 6
+        let typed = ShavianText.split(word)
+        func completes(_ candidate: String) -> Bool {
+            let (category, stem) = ShavianText.split(candidate)
+            return stem.hasPrefix(typed.stem) && (typed.category == nil || typed.category == category)
+        }
+        for s in context where completes(s.word) {
+            if let score = vocabulary.score(of: s.word) {
+                offer(Candidate(word: s.word, rank: score - Self.completionPenalty, cost: nil))
+            }
+        }
+        for (candidate, _) in learned.words where completes(candidate) {
+            if let score = vocabulary.score(of: candidate) {
+                offer(Candidate(word: candidate, rank: score - Self.completionPenalty, cost: nil))
+            } else if learned.isFamiliar(candidate) && !vocabulary.user.removed.contains(candidate) {
+                offer(Candidate(word: candidate, rank: Self.familiarScore - Self.completionPenalty, cost: nil))
+            }
+        }
 
         let stemLength = ShavianText.split(word).stem.unicodeScalars.count
         if !result.wordExists, let costs {
@@ -143,24 +183,29 @@ nonisolated struct Proofer: Sendable {
 
         let byRank: (Candidate, Candidate) -> Bool = { $0.rank != $1.rank ? $0.rank > $1.rank : $0.word < $1.word }
         let ranked = candidates.values.sorted(by: byRank)
+        // what the bar shows: the same candidates, with context and habits
+        let shown = candidates.values.map { Candidate(word: $0.word, rank: $0.rank + boost($0.word), cost: $0.cost) }
+            .sorted(by: byRank)
 
         // autocorrect is only ever a small fix: one edit at most, never to a shorter word
-        // (dropping letters is how 𐑞𐑩 would turn into 𐑞), never on 1-2 letter words
-        if !result.wordExists && stemLength >= 3 {
+        // (dropping letters is how 𐑞𐑩 would turn into 𐑞), never on 1-2 letter words.
+        // and never away from a word the user keeps typing, or to one they keep undoing
+        if !result.wordExists && stemLength >= 3 && !learned.isFamiliar(word) {
             let eligible = ranked.filter { c in
                 guard let cost = c.cost, cost <= EditCosts.fullEdit else { return false }
                 return ShavianText.split(c.word).stem.unicodeScalars.count >= stemLength
             }
-            if let best = eligible.first, eligible.count < 2 || best.rank - eligible[1].rank >= Self.autocorrectMargin {
+            if let best = eligible.first, eligible.count < 2 || best.rank - eligible[1].rank >= Self.autocorrectMargin,
+               !learned.rejects(word, correctedTo: best.word) {
                 result.autocorrect = best.word
             }
         }
 
-        let center = result.autocorrect ?? ranked.first?.word
+        let center = result.autocorrect ?? shown.first?.word
         if let center {
             result.slots[0] = ProofResult.Slot(text: center, label: center)
         }
-        if let right = ranked.first(where: { $0.word != center }) {
+        if let right = shown.first(where: { $0.word != center }) {
             result.slots[1] = ProofResult.Slot(text: right.word, label: right.word)
         }
         return result
