@@ -39,6 +39,13 @@ class KeyboardViewController: UIInputViewController {
         self.state = state
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        // haptics need Full Access
+        Haptics.enabled = hasFullAccess
+        state?.refresh()
+    }
+
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
         // cursor moved / field switched / pasted: suggestions would be stale otherwise

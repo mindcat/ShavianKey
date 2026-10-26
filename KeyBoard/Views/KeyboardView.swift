@@ -38,12 +38,13 @@ struct KeyboardView: View {
                     }
                 )
 
-            if state.showingModePicker {
-                ModePickerOverlay(state: state)
+            if let menu = state.holdMenu {
+                HoldMenuOverlay(state: state, menu: menu)
                     .allowsHitTesting(false)
             }
         }
         .frame(maxWidth: .infinity)
+        .coordinateSpace(.named(KeyboardState.coordinateSpace))
     }
 
     private var keyboardLayout: some View {
@@ -56,7 +57,7 @@ struct KeyboardView: View {
                 PredictionBar(state: state)
             }
 
-            ForEach(Array(Keymap.rows(for: state.currentMode, leftDelete: left_delete).enumerated()), id: \.offset) { _, row in
+            ForEach(Array(Keymap.rows(for: state.currentMode, leftDelete: left_delete, shifted: state.shift != .off).enumerated()), id: \.offset) { _, row in
                 HStack(spacing: spacing) {
                     ForEach(row, id: \.self) { spec in
                         KeyView(spec: spec, state: state)

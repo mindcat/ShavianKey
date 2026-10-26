@@ -55,6 +55,13 @@ struct KeySpec: Hashable {
 
     let kind: Kind
     var width: Width = .single
+    // long press brings up these (drag to pick, release to insert)
+    var holdOptions: [String]? = nil
+}
+
+enum Timing {
+    static let doubleTap: TimeInterval = 0.3
+    static let holdMenu: TimeInterval = 0.2  // how long a press before a hold menu pops up
 }
 
 enum Keymap {
@@ -121,16 +128,27 @@ enum Keymap {
         "z", "x", "c", "v", "b", "n", "m"
     ]
 
+    // MARK: - Hold menus
+
+    // first option is what you get if you release without dragging
+    static let holdOptions: [String: [String]] = [
+        "·": ["·", ",", ".", "!", "?", "«", "»", "⸰"],
+        "⸰": ["⸰", ",", ".", "!", "?", "«", "»", "·"],
+    ]
+
+    // qwerty space: hold for quick punctuation
+    static let qwertySpaceHoldOptions = [".", ",", "!", "?", "'", "\"", "-", ":"]
+
     // MARK: - Rows
 
-    static func rows(for mode: KeyboardMode, leftDelete: Bool) -> [[KeySpec]] {
+    static func rows(for mode: KeyboardMode, leftDelete: Bool, shifted: Bool = false) -> [[KeySpec]] {
         switch mode {
         case .shavian1, .shavian2:
             return twentyFiveKeyRows(base: shavianMap, alternate: mode == .shavian2, leftDelete: leftDelete)
         case .symbols1, .symbols2:
             return twentyFiveKeyRows(base: symbolsMap, alternate: mode == .symbols2, leftDelete: leftDelete)
         case .qwerty:
-            return qwertyRows()
+            return qwertyRows(shifted: shifted)
         }
     }
 
@@ -139,7 +157,8 @@ enum Keymap {
         // the b submode is just the a map pushed through the pair dict
         let keys = alternate ? base.map { pairDict[from: $0] ?? $0 } : base
         let chars = keys.map { key in
-            KeySpec(kind: .char(key, alt: alternate ? pairDict[to: key] : pairDict[from: key]))
+            KeySpec(kind: .char(key, alt: alternate ? pairDict[to: key] : pairDict[from: key]),
+                    holdOptions: holdOptions[key])
         }
 
         let space = KeySpec(kind: .space, width: .double)
@@ -153,14 +172,18 @@ enum Keymap {
         ]
     }
 
-    // INCREDIBLY BROKEN AND USELESS BUT NOT GONNA BOTHER FIXING UNTIL P2
-    // (shift does nothing yet, space is 1x)
-    private static func qwertyRows() -> [[KeySpec]] {
-        let chars = qwertyMap.map { KeySpec(kind: .char($0, alt: pairDict[to: $0])) }
+    // keeps the 3x10 grid: space is 1x, quick punctuation lives on its hold menu
+    private static func qwertyRows(shifted: Bool) -> [[KeySpec]] {
+        // shifted keys are the uppercase side of the pair dict, no double tap alt
+        let chars = qwertyMap.map { key in
+            shifted ? KeySpec(kind: .char(pairDict[from: key] ?? key, alt: nil))
+                    : KeySpec(kind: .char(key, alt: pairDict[to: key]))
+        }
         return [
             Array(chars[0..<10]),
             [KeySpec(kind: .switcher)] + chars[10..<19],
-            [KeySpec(kind: .shift)] + chars[19..<26] + [KeySpec(kind: .space), KeySpec(kind: .delete(cursorDrag: false))]
+            [KeySpec(kind: .shift)] + chars[19..<26]
+                + [KeySpec(kind: .space, holdOptions: qwertySpaceHoldOptions), KeySpec(kind: .delete(cursorDrag: false))]
         ]
     }
 }

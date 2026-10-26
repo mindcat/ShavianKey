@@ -14,13 +14,13 @@ struct KeyView: View {
     var body: some View {
         switch spec.kind {
         case let .char(key, alt):
-            CharKey(key: key, alternateKey: alt, state: state)
+            CharKey(key: key, alternateKey: alt, holdOptions: spec.holdOptions, state: state)
         case .switcher:
             SwitchKey(state: state)
         case .shift:
-            ShiftKey()
+            ShiftKey(state: state)
         case .space:
-            SpaceKey(state: state)
+            SpaceKey(holdOptions: spec.holdOptions, state: state)
         case let .delete(cursorDrag):
             DeleteKey(cursorDrag: cursorDrag, state: state)
         }
@@ -59,77 +59,85 @@ private struct KeyIcon: View {
 struct CharKey: View {
     let key: String
     let alternateKey: String?
+    var holdOptions: [String]? = nil
     let state: KeyboardState
     @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
-        Button(action: {
-            state.handleKeyTap(key, altKey: alternateKey)
-        }) {
-            Text(key)
-                .font(key.count == 1 && key.first?.isLetter == true ? .custom("InterAlia-Regular", size: 22) : .system(size: 20)) // not positive interalia is actually being used honestly
-                .foregroundColor(colorScheme == .dark ? .white : .black)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        if let holdOptions {
+            // inserts on release, holding pops the options instead
+            label
+                .background(KeyBackground())
+                .contentShape(Rectangle())
+                .modifier(HoldMenuGesture(
+                    state: state,
+                    open: { anchor in state.openCharacterMenu(holdOptions, anchor: anchor) },
+                    onTap: { state.handleKeyTap(key, altKey: alternateKey) }
+                ))
+        } else {
+            Button(action: {
+                state.handleKeyTap(key, altKey: alternateKey)
+            }) {
+                label
+            }
+            .frame(maxHeight: .infinity)
+            .background(KeyBackground())
         }
-        .frame(maxHeight: .infinity)
-        .background(KeyBackground())
+    }
+
+    private var label: some View {
+        Text(key)
+            .font(key.count == 1 && key.first?.isLetter == true ? .custom("InterAlia-Regular", size: 22) : .system(size: 20)) // not positive interalia is actually being used honestly
+            .foregroundColor(colorScheme == .dark ? .white : .black)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
 // MARK: - Switch key
 
-// DOESN"T WORK ON INIT SOMETIMES NEED TO DEBUG
 struct SwitchKey: View {
     let state: KeyboardState
-    @State private var gestureStarted = false
-    @State private var longPressTimer: Timer? = nil
 
     var body: some View {
         KeyIcon(systemName: "mount", size: 16)
-            .gesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                    .onChanged { value in
-                        if !gestureStarted {
-                            gestureStarted = true
-                            longPressTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { _ in
-                                MainActor.assumeIsolated { state.showModePicker() }
-                            }
-                        }
-                        state.modePickerDragged(to: value.location)
-                    }
-                    .onEnded { value in
-                        longPressTimer?.invalidate()
-                        longPressTimer = nil
-                        gestureStarted = false
-
-                        let pickerWasOpen = state.dismissModePicker()
-                        if !pickerWasOpen && hypot(value.translation.width, value.translation.height) < 10 {
-                            state.handleSwitchTap()
-                        }
-                    }
-            )
+            .modifier(HoldMenuGesture(
+                state: state,
+                open: { anchor in state.openModePicker(anchor: anchor) },
+                onTap: { state.handleSwitchTap() }
+            ))
     }
 }
 
 // MARK: - Space key
 
 struct SpaceKey: View {
+    var holdOptions: [String]? = nil  // qwerty: quick punctuation
     let state: KeyboardState
 
     var body: some View {
-        KeyIcon(systemName: "space", size: 16)
-            .onTapGesture {
-                state.spaceTapped()
-            }
-            .gesture(
-                DragGesture(minimumDistance: 30)
-                    .onEnded { value in
-                        let translation = value.translation
-                        if abs(translation.height) < 40 && abs(translation.width) > 50 {
-                            state.handleSwipe(translation)
+        if let holdOptions {
+            KeyIcon(systemName: "space", size: 16)
+                .modifier(HoldMenuGesture(
+                    state: state,
+                    open: { anchor in state.openCharacterMenu(holdOptions, anchor: anchor) },
+                    onTap: { state.spaceTapped() },
+                    onSwipe: { state.handleSwipe($0) }
+                ))
+        } else {
+            KeyIcon(systemName: "space", size: 16)
+                .onTapGesture {
+                    state.spaceTapped()
+                }
+                .gesture(
+                    DragGesture(minimumDistance: 30)
+                        .onEnded { value in
+                            let translation = value.translation
+                            if abs(translation.height) < 40 && abs(translation.width) > 50 {
+                                state.handleSwipe(translation)
+                            }
                         }
-                    }
-            )
+                )
+        }
     }
 }
 
@@ -181,8 +189,20 @@ struct DeleteKey: View {
 // MARK: - Shift key
 
 struct ShiftKey: View {
+    let state: KeyboardState
+
     var body: some View {
-        // does nothing yet (P2)
-        KeyIcon(systemName: "shift")
+        KeyIcon(systemName: iconName)
+            .onTapGesture {
+                state.shiftTapped()
+            }
+    }
+
+    private var iconName: String {
+        switch state.shift {
+        case .off:    return "shift"
+        case .once:   return "shift.fill"
+        case .locked: return "capslock.fill"
+        }
     }
 }

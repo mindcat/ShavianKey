@@ -444,7 +444,6 @@
 				DEVELOPMENT_TEAM = 2877RH94M9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = KeyBoard/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = KeyBoard;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -473,7 +472,6 @@
 				DEVELOPMENT_TEAM = 2877RH94M9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = KeyBoard/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = KeyBoard;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
