@@ -2,7 +2,7 @@
 """
 ShavianKey lexicon pipeline (stdlib only).
 
-    python3 SCRIPTS/build_lexicon.py extract    # readlex.json + enwiki  -> SCRIPTS/lexicon/*.tsv
+    python3 SCRIPTS/build_lexicon.py extract    # ReadLex + shaw-spell's new words + enwiki -> SCRIPTS/lexicon/*.tsv
     python3 SCRIPTS/build_lexicon.py compile    # SCRIPTS/lexicon/*.tsv  -> KeyBoard/Resources/*.bin
     python3 SCRIPTS/build_lexicon.py all        # both
     python3 SCRIPTS/build_lexicon.py fold USERDICT.json   # fold keyboard user edits (words + taught spellings) into custom.tsv
@@ -17,7 +17,7 @@ Source dictionaries (SCRIPTS/lexicon/, plain text, hand-editable):
 
     each line: <shaw> TAB <freq> TAB <english:freq,english:freq,...>
     freq is per billion words, written "gb/us" when the two dialects differ (just "gb" otherwise):
-    british prefers RRP spellings, american prefers GenAm then TrapBath ones (see `extract`).
+    british prefers RRP spellings, american prefers GenAm, then RRP variants that reflect an american vowel merger (see `variant`).
 
 Compiled outputs (KeyBoard/Resources/, little endian, mmapped by the keyboard):
 
@@ -41,6 +41,7 @@ Compiled outputs (KeyBoard/Resources/, little endian, mmapped by the keyboard):
                   most common english spelling first
 """
 
+import gzip
 import json
 import math
 import struct
@@ -49,7 +50,8 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-READLEX = ROOT / "SCRIPTS/data/readlex/readlex.json"
+READLEX = ROOT / "SCRIPTS/data/readlex/readlex.json.gz"  # upstream ReadLex: the base, with per-sense BNC counts
+SHAW_SPELL = ROOT / "SCRIPTS/data/shaw-spell/readlex.json.gz"  # ReadLex + shaw-spell patches: new words only
 ENWIKI = ROOT / "SCRIPTS/data/wikipedia-word-frequency/enwiki-2023-04-13.txt"
 LEXICON_DIR = ROOT / "SCRIPTS/lexicon"
 RESOURCES = ROOT / "KeyBoard/Resources"
@@ -82,6 +84,21 @@ WIKI_MARKUP = {"amp", "lt", "gt", "quot", "ref", "thumb", "cite", "isbn", "align
 # a proper noun BNC never saw (barack, beyonce) falls back to this share of its enwiki count,
 # but only when the english spelling has no plain senses to claim it
 PROPER_WIKI_FALLBACK = 0.5
+# words only shaw-spell has are mostly rare, and some are names tagged as plain words (graham,
+# stevens), so their enwiki-only ranking is damped
+SUPPLEMENT_WEIGHT = 0.25
+# the most common of those mistagged names (and proper adjectives), checked by hand: made proper nouns
+SHAW_SPELL_NAMES = set("""
+    graham costa croatian madison han byzantine otto spencer hitler chen stevens gibson kyle ernst logan
+    baldwin ana salem bruno chan toyota sherman telugu ming buddha gandhi wong webster cherokee saxony lindsay
+    bavarian hammond schmidt weber marcel tate fleming holt elvis darren holden bowie tudor hogan luna mel
+    lorraine mercedes torah jain quincy melissa cornish dexter ambrose brock serb barney strauss isis sanchez
+    einstein ava slater sami cheyenne corey jericho lund slovene merlin volvo levin tiffany guernsey fuji cho
+    hellenistic mohawk vila frankish rory aztec duff haley zack saskatoon manchu inca jude cree becky lev
+    athena cambrian triassic kelvin chechen zulu rudd hess disneyland mahal roxy shinto cora alaskan cisco
+    kylie tarzan pepsi selma holm abba guan davy vauxhall cassandra horst comanche ashkenazi patsy borg tuscan
+    jaffa tay byzantium merle granger lakota chicano muscat phoenician cartesian rishi klamath chinook chevy
+""".split())
 
 
 def is_shavian_letter(c):
@@ -111,9 +128,18 @@ def score_u8(per_billion):
 
 # MARK: - extract
 
+# vowel mergers general american has; an RRPVar spelling that reflects one is how americans say it
+AMERICAN_MERGERS = {"trap-bath", "cot-caught", "lot-palm"}
+
+
 def variant(r):
+    """rrp | genam | merged (an RRP variant with an american merger) | other (GenAmVar, GenAus, ...)"""
     v = r["var"].lower().replace(" ", "")
-    return v if v in ("rrp", "genam", "trapbath") else "other"  # RRPVar, GenAus, SSB
+    if v in ("rrp", "genam"):
+        return v
+    if v == "trapbath" or (v == "rrpvar" and AMERICAN_MERGERS & set(r.get("mergers", []))):
+        return "merged"
+    return "other"
 
 
 def preferred(senses, dialect):
@@ -123,7 +149,7 @@ def preferred(senses, dialect):
         by_pos[r["pos"]].append(r)
     out = []
     for group in by_pos.values():
-        order = ("genam", "trapbath", "rrp") if dialect == US else ("rrp",)
+        order = ("genam", "merged", "rrp") if dialect == US else ("rrp",)
         out += next(([r for r in group if variant(r) == v] for v in order if any(variant(r) == v for r in group)), group)
     return out
 
@@ -132,9 +158,30 @@ def bnc_only(r):
     return r["pos"].startswith(BNC_ONLY_POS) or r["Shaw"].startswith(INITIALISM_DOT)
 
 
+def load(path):
+    return [r for group in json.loads(gzip.decompress(path.read_bytes())).values() for r in group]
+
+
+def supplement(upstream, shaw_spell):
+    """shaw-spell senses whose spelling upstream ReadLex doesn't have for that word: ~2,500 new
+    words and a few respellings. the rest of shaw-spell is upstream with re-tagged parts of speech
+    and its own per-word counts, which rank worse than BNC's, so only these are taken. they have
+    no BNC count; enwiki ranks them, at SUPPLEMENT_WEIGHT"""
+    known = defaultdict(set)
+    for r in upstream:
+        known[r["Latn"].lower()].add(normalize(r["Shaw"]))
+    out = []
+    for r in shaw_spell:
+        latn = r["Latn"].lower()
+        if normalize(r["Shaw"]) not in known.get(latn, ()):
+            pos = "NP0" if latn in SHAW_SPELL_NAMES and latn not in known else r["pos"]
+            out.append({**r, "Latn": latn, "pos": pos, "freq": 0, "new": True})
+    return out
+
+
 def extract():
-    readlex = json.loads(READLEX.read_text())
-    senses = [r for group in readlex.values() for r in group]
+    upstream = load(READLEX)
+    senses = upstream + supplement(upstream, load(SHAW_SPELL))
 
     wiki_total = 0
     wiki = {}
@@ -144,7 +191,7 @@ def extract():
             wiki[word] = int(count)
             wiki_total += int(count)
     # BNC counts are copied onto every variant of a sense, so only count the RRP ones
-    bnc_total = sum(r["freq"] for r in senses if variant(r) == "rrp")
+    bnc_total = sum(r["freq"] for r in upstream if variant(r) == "rrp")
 
     def per_billion(count, total):
         return count / total * 1e9
@@ -193,6 +240,8 @@ def extract():
                     share = 0
                 if id(r) not in own_ids:
                     share *= VARIANT_WEIGHT
+                if r.get("new"):
+                    share *= SUPPLEMENT_WEIGHT
                 entries[(category, shaw)][latn][dialect] += share
 
     LEXICON_DIR.mkdir(parents=True, exist_ok=True)

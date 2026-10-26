@@ -157,8 +157,10 @@ struct Credit: Identifiable {
     var id: String { name }
 
     static let all = [
-        Credit(name: "ReadLex · shaw-spell", role: "Shavian dictionary data (ReadLex, MIT; shaw-spell patches used with the author's permission)",
+        Credit(name: "ReadLex", role: "Shavian dictionary data (MIT)",
                shavianRole: "·𐑖𐑱𐑝𐑾𐑯 𐑛𐑦𐑒𐑖𐑩𐑯𐑼𐑦 𐑛𐑱𐑑𐑩", licenceFile: "ReadLex-LICENSE.txt"),
+        Credit(name: "shaw-spell", role: "About 2,700 more words, used with the author's permission",
+               shavianRole: "𐑩𐑚𐑬𐑑 2,700 𐑥𐑹 𐑢𐑻𐑛𐑟", licenceFile: "shaw-spell-NOTICE.txt"),
         Credit(name: "wikipedia-word-frequency", role: "Word frequencies from Wikipedia (MIT)",
                shavianRole: "𐑢𐑻𐑛 𐑓𐑮𐑰𐑒𐑢𐑩𐑯𐑕𐑦𐑟 𐑓𐑮𐑪𐑥 ·𐑢𐑦𐑒𐑦𐑐𐑰𐑛𐑾", licenceFile: "enwiki-LICENSE.txt"),
         Credit(name: "Inter Alia", role: "Font (SIL OFL 1.1)", shavianRole: "𐑓𐑪𐑯𐑑", licenceFile: "InterAlia-OFL.txt"),

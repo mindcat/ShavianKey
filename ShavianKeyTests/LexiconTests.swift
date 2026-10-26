@@ -91,6 +91,16 @@ enum Fixtures {
         // wiki markup (&amp;) doesn't make "amp" a top word
         #expect(lexicon.score(of: "𐑨𐑥𐑐")! < 130)
     }
+
+    @Test func shawSpellWords() {
+        // words only shaw-spell has are in, below everyday words
+        #expect(lexicon.contains("𐑛𐑦𐑕𐑒𐑪𐑜𐑮𐑩𐑓𐑦"))  // discography
+        #expect(lexicon.score(of: "𐑛𐑦𐑕𐑒𐑪𐑜𐑮𐑩𐑓𐑦")! < lexicon.score(of: "𐑛𐑦𐑕𐑒𐑳𐑝𐑼")!)
+        // names it tags as plain words get the naming dot
+        #expect(lexicon.contains("·𐑜𐑮𐑧𐑾𐑥") && !lexicon.contains("𐑜𐑮𐑧𐑾𐑥"))  // Graham
+        // and its per-word counts aren't used: no 15M-per-billion name "You"
+        #expect((lexicon.score(of: "·𐑿") ?? 0) < 50)
+    }
 }
 
 @Suite struct TransliteratorTests {
