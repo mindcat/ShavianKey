@@ -47,7 +47,7 @@ struct PredictionBar: View {
             Text(slot.label)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .font(.system(size: 16))
+                .font(state.font.font(size: 17))
                 .foregroundColor(highlighted ? (colorScheme == .dark ? .black : .white) : (colorScheme == .dark ? .white : .black))
                 .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

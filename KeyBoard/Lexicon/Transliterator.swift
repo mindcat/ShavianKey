@@ -8,7 +8,7 @@
 
 import Foundation
 
-final class Transliterator: Sendable {
+nonisolated final class Transliterator: Sendable {
 
     enum LoadError: Error {
         case badHeader
@@ -91,7 +91,7 @@ final class Transliterator: Sendable {
 
 // MARK: - What the QWERTY bar offers (bundled + the user's own spellings)
 
-struct Transliteration: Sendable {
+nonisolated struct Transliteration: Sendable {
     let bundled: Transliterator?
     let user: UserDictionary
 

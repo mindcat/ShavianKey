@@ -8,7 +8,7 @@
 
 import Foundation
 
-enum KeyboardMode: String {
+nonisolated enum KeyboardMode: String {
     case shavian1 = "s1"
     case shavian2 = "s2"
     case symbols1 = "n1"
@@ -17,7 +17,7 @@ enum KeyboardMode: String {
 }
 
 // for holding switch
-enum PickerMode: String, CaseIterable {
+nonisolated enum PickerMode: String, CaseIterable {
     case shavian1 = "s1"
     case symbols1 = "n1"
     case qwerty = "q"
@@ -39,7 +39,7 @@ enum PickerMode: String, CaseIterable {
     }
 }
 
-struct KeySpec: Hashable {
+nonisolated struct KeySpec: Hashable {
     enum Kind: Hashable {
         case char(String, alt: String?)
         case switcher
@@ -59,12 +59,12 @@ struct KeySpec: Hashable {
     var holdOptions: [String]? = nil
 }
 
-enum Timing {
+nonisolated enum Timing {
     static let doubleTap: TimeInterval = 0.3
     static let holdMenu: TimeInterval = 0.2  // how long a press before a hold menu pops up
 }
 
-enum Keymap {
+nonisolated enum Keymap {
 
     // MARK: - Pair dict
 

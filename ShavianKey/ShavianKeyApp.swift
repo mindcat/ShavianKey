@@ -9,6 +9,10 @@ import SwiftUI
 
 @main
 struct ShavianKeyApp: App {
+    init() {
+        ShavianFont.registerAll()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()

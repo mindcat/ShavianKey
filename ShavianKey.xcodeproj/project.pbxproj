@@ -8,8 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		D48B5D462EA8DA060096B75D /* KeyBoard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D48B5D3F2EA8DA060096B75D /* KeyBoard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		D48B5D4D2EA9E0620096B75D /* InterAlia-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D48B5D4C2EA9E0620096B75D /* InterAlia-Regular.ttf */; };
-		D48B5D4E2EA9E0620096B75D /* InterAlia-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D48B5D4C2EA9E0620096B75D /* InterAlia-Regular.ttf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -40,7 +38,6 @@
 		11C3F98D37AF48CB8FF06C7B /* ShavianKeyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ShavianKeyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D48B5D2D2EA8D9B20096B75D /* ShavianKey.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ShavianKey.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D48B5D3F2EA8DA060096B75D /* KeyBoard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KeyBoard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		D48B5D4C2EA9E0620096B75D /* InterAlia-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "InterAlia-Regular.ttf"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -64,6 +61,19 @@
 			);
 			target = 8A26A522D1DE475087F56895 /* ShavianKeyTests */;
 		};
+		5C1E7A0B9D2F4E8A90B1C3D4 /* Exceptions for "KeyBoard" folder in "ShavianKey" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				DataStructs.swift,
+				Keymap.swift,
+				Lexicon/Lexicon.swift,
+				Lexicon/Proofer.swift,
+				Lexicon/ShavianText.swift,
+				Lexicon/Transliterator.swift,
+				Lexicon/UserDictionary.swift,
+			);
+			target = D48B5D2C2EA8D9B20096B75D /* ShavianKey */;
+		};
 		D48B5D472EA8DA060096B75D /* Exceptions for "KeyBoard" folder in "KeyBoard" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -75,7 +85,14 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Assets.xcassets,
+				"Fonts/DoolittleGaramond-OFL.txt",
+				"Fonts/DoolittleGaramond-Regular.ttf",
+				"Fonts/InterAlia-OFL.txt",
+				"Fonts/InterAlia-Regular.otf",
+				"Fonts/Ormin-OFL.txt",
+				"Fonts/Ormin-Regular.otf",
 				SharedSettings.swift,
+				ShavianFonts.swift,
 			);
 			target = D48B5D3E2EA8DA060096B75D /* KeyBoard */;
 		};
@@ -99,6 +116,7 @@
 		D48B5D402EA8DA060096B75D /* KeyBoard */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
+				5C1E7A0B9D2F4E8A90B1C3D4 /* Exceptions for "KeyBoard" folder in "ShavianKey" target */,
 				D48B5D472EA8DA060096B75D /* Exceptions for "KeyBoard" folder in "KeyBoard" target */,
 				001FB5F3EF1F42D28AEF6EEE /* Exceptions for "KeyBoard" folder in "ShavianKeyTests" target */,
 			);
@@ -135,7 +153,6 @@
 		D48B5D242EA8D9B20096B75D = {
 			isa = PBXGroup;
 			children = (
-				D48B5D4C2EA9E0620096B75D /* InterAlia-Regular.ttf */,
 				D48B5D2F2EA8D9B20096B75D /* ShavianKey */,
 				D48B5D402EA8DA060096B75D /* KeyBoard */,
 				3FCEE2B154CE4759B7B9E13C /* ShavianKeyTests */,
@@ -278,7 +295,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D48B5D4D2EA9E0620096B75D /* InterAlia-Regular.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -286,7 +302,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D48B5D4E2EA9E0620096B75D /* InterAlia-Regular.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -475,7 +490,7 @@
 				DEVELOPMENT_TEAM = 2877RH94M9;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = ShavianKey;
+				INFOPLIST_KEY_CFBundleDisplayName = "·𐑖𐑱𐑝𐑾𐑯𐑒𐑰";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -508,7 +523,7 @@
 				DEVELOPMENT_TEAM = 2877RH94M9;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = ShavianKey;
+				INFOPLIST_KEY_CFBundleDisplayName = "·𐑖𐑱𐑝𐑾𐑯𐑒𐑰";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

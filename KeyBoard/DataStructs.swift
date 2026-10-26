@@ -8,7 +8,7 @@
 import Foundation
 
 // credit: https://stackoverflow.com/a/47081889
-struct BidiMap<F: Hashable, T: Hashable> {
+nonisolated struct BidiMap<F: Hashable, T: Hashable> {
 
     public let forward: [F: T]
 

@@ -33,7 +33,7 @@ struct TeachBar: View {
                 .foregroundColor(.secondary.opacity(0.5))
 
             Text(state.currentWord)
-                .font(.system(size: 18))
+                .font(state.font.font(size: 18))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity, alignment: .leading)

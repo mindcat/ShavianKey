@@ -11,13 +11,13 @@
 
 import Foundation
 
-struct Suggestion: Hashable, Sendable {
+nonisolated struct Suggestion: Hashable, Sendable {
     let word: String  // ready to insert, includes its · / ⸰
     let score: Int    // u8 log-frequency score, higher is more common
 }
 
 // weights for fuzzy matching, in quarter-edits so pair/adjacent-key slips can be cheaper than 1 edit
-struct EditCosts: Sendable {
+nonisolated struct EditCosts: Sendable {
     static let fullEdit = 4
 
     var insertion = fullEdit
@@ -56,7 +56,7 @@ struct EditCosts: Sendable {
     }
 }
 
-final class Lexicon: Sendable {
+nonisolated final class Lexicon: Sendable {
 
     enum LoadError: Error {
         case badHeader
@@ -310,7 +310,7 @@ final class Lexicon: Sendable {
 
 // MARK: - Max heap (tiny, just for best-first search)
 
-struct MaxHeap<Element> {
+nonisolated struct MaxHeap<Element> {
     private var items: [(priority: Int, order: Int, element: Element)] = []
     private var counter = 0
 

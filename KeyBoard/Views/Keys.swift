@@ -87,7 +87,7 @@ struct CharKey: View {
 
     private var label: some View {
         Text(key)
-            .font(key.count == 1 && key.first?.isLetter == true ? .custom("InterAlia-Regular", size: 22) : .system(size: 20)) // not positive interalia is actually being used honestly
+            .font(ShavianText.containsShavian(key) ? state.font.font(size: 22) : .system(size: 20))
             .foregroundColor(colorScheme == .dark ? .white : .black)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

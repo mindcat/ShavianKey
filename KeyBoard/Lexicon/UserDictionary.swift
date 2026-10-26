@@ -9,7 +9,7 @@
 
 import Foundation
 
-struct UserDictionary: Codable, Equatable, Sendable {
+nonisolated struct UserDictionary: Codable, Equatable, Sendable {
     // new words start fairly common so they actually show up in predictions (score ~120)
     static let defaultFrequency: Double = 10_000
 
@@ -73,6 +73,15 @@ final class UserDictionaryStore {
     init(locations: [URL] = UserDictionaryStore.defaultLocations()) {
         self.locations = locations
         self.dictionary = locations.lazy.compactMap(Self.load).first ?? UserDictionary()
+    }
+
+    // pick up edits the other process (app <-> keyboard) saved. true if anything changed
+    @discardableResult
+    func reload() -> Bool {
+        let fresh = locations.lazy.compactMap(Self.load).first ?? UserDictionary()
+        guard fresh != dictionary else { return false }
+        dictionary = fresh
+        return true
     }
 
     func update(_ change: (inout UserDictionary) -> Void) {

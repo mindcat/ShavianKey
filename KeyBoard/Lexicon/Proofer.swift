@@ -11,7 +11,7 @@ import Foundation
 
 // MARK: - Vocabulary (bundled lexicon + the user's edits)
 
-struct Vocabulary: Sendable {
+nonisolated struct Vocabulary: Sendable {
     let lexicon: Lexicon?
     let user: UserDictionary
 
@@ -62,7 +62,7 @@ struct Vocabulary: Sendable {
 
 // MARK: - Proof result
 
-struct ProofResult: Equatable, Sendable {
+nonisolated struct ProofResult: Equatable, Sendable {
     struct Slot: Equatable, Sendable {
         let text: String   // what gets inserted
         let label: String  // what the bar shows
@@ -80,7 +80,7 @@ struct ProofResult: Equatable, Sendable {
 
 // MARK: - Proofer
 
-struct Proofer: Sendable {
+nonisolated struct Proofer: Sendable {
     // score points one full edit is worth. ~log2(100) * 9: a typo is roughly 100x rarer than typing right
     static let pointsPerEdit = 60
     // a completion still being typed counts like this many points against it vs. an exact word
@@ -169,7 +169,7 @@ struct Proofer: Sendable {
 
 // MARK: - Likely slips on this keyboard
 
-enum ShavianTypos {
+nonisolated enum ShavianTypos {
     // (row, column) of every Shavian letter; a and b submodes share positions
     static let positions: [Unicode.Scalar: (row: Int, column: Int, alternate: Bool)] = {
         // row 3 is SW, k20, k21, [DEL SPC take columns 3-6], k22, k23, k24

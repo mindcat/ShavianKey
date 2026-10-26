@@ -7,7 +7,7 @@
 
 import Foundation
 
-enum WordCategory: Int, CaseIterable, Sendable {
+nonisolated enum WordCategory: Int, CaseIterable, Sendable {
     case plain = 0
     case proper = 1      // ·naming dot
     case initialism = 2  // ⸰initialism dot
@@ -21,11 +21,16 @@ enum WordCategory: Int, CaseIterable, Sendable {
     }
 }
 
-enum ShavianText {
+nonisolated enum ShavianText {
     static let namingDot = "·"
     static let initialismDot = "⸰"
     static let wordJoiner: Character = "\u{2060}"
     static let variationSelector: Character = "\u{FE00}"
+
+    // anything worth drawing in the Shavian font (letters or the two dots)
+    static func containsShavian(_ text: String) -> Bool {
+        text.unicodeScalars.contains { isShavianLetter($0) || $0 == "·" || $0 == "⸰" }
+    }
 
     static func isShavianLetter(_ scalar: Unicode.Scalar) -> Bool {
         (0x10450...0x1047F).contains(scalar.value)

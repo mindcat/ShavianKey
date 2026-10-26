@@ -45,6 +45,7 @@ final class KeyboardState {
     @ObservationIgnored let proxy: UITextDocumentProxy
 
     var currentMode: KeyboardMode = .shavian1
+    var font: ShavianFont = SharedSettings.font
     var shift: ShiftState = .off
 
     // Prediction State
@@ -102,13 +103,19 @@ final class KeyboardState {
     var transliterationOn: Bool { SharedSettings.bool(SharedSettings.Key.transliteration) }
 
     // the app may have changed the dialect since the keyboard was last shown
+    // also picks up word list edits made in the app
     func reloadSettings() {
+        font = SharedSettings.font
         let dialect = SharedSettings.dialect
-        guard dialect != self.dialect else { return }
-        self.dialect = dialect
-        lexicon = lexicon?.with(dialect: dialect)
-        transliterator = transliterator?.with(dialect: dialect)
-        rebuildDictionaries()
+        let dialectChanged = dialect != self.dialect
+        if dialectChanged {
+            self.dialect = dialect
+            lexicon = lexicon?.with(dialect: dialect)
+            transliterator = transliterator?.with(dialect: dialect)
+        }
+        if userDictionary.reload() || dialectChanged {
+            rebuildDictionaries()
+        }
     }
 
     private func rebuildDictionaries() {

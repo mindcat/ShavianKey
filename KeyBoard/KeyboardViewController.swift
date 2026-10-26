@@ -15,6 +15,7 @@ class KeyboardViewController: UIInputViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        ShavianFont.registerAll()
         setupKeyboard()
     }
 

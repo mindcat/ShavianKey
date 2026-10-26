@@ -103,7 +103,7 @@ struct HoldMenuOverlay: View {
             HStack(spacing: 2) {
                 ForEach(menu.labels.indices, id: \.self) { i in
                     item(i)
-                        .font(.custom("InterAlia-Regular", size: 22))
+                        .font(state.font.font(size: 22))
                         .frame(width: rowItem.width, height: rowItem.height)
                 }
             }

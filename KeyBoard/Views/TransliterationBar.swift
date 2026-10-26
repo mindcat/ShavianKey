@@ -72,7 +72,7 @@ struct TransliterationBar: View {
                         Haptics.play(.light)
                     }) {
                         Text(shavianWord)
-                            .font(.custom("InterAlia-Regular", size: 18))
+                            .font(state.font.font(size: 18))
                             .foregroundColor(highlighted != (colorScheme == .dark) ? .white : .black)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)

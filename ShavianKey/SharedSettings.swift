@@ -7,7 +7,7 @@
 
 import Foundation
 
-enum SharedSettings {
+nonisolated enum SharedSettings {
     static let appGroupID = "group.com.koteczek.ShavianKey"
     static let defaults = UserDefaults(suiteName: appGroupID)!
 
@@ -16,6 +16,7 @@ enum SharedSettings {
         static let transliteration = "transliteration"
         static let leftDelete = "left_delete"
         static let dialect = "dialect"              // Dialect.rawValue
+        static let font = "font"                    // ShavianFont.rawValue
     }
 
     // matches the @AppStorage defaults, UserDefaults.bool would say false for unset keys
@@ -29,7 +30,7 @@ enum SharedSettings {
 }
 
 // which pronunciation's spellings rank first when ReadLex has more than one (𐑭𐑓𐑑𐑼 / 𐑨𐑓𐑑𐑼)
-enum Dialect: String, CaseIterable, Sendable {
+nonisolated enum Dialect: String, CaseIterable, Sendable {
     case british   // RRP
     case american  // GenAm, then trap-bath
 }

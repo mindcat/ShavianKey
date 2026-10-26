@@ -35,6 +35,10 @@ Compiled outputs (KeyBoard/Resources/, little endian, mmapped by the keyboard):
         offsets u32 × (count + 1), relative to the start of the blob
         blob    records "english\\tshaw\\tshaw..." (utf-8), best option first for british.
                 if american orders them differently the record continues "\\nshaw\\tshaw..."
+
+    reverse.bin   shavian -> english (app only, ShavianKey/Resources/), same layout as translit.bin:
+                  records "shaw\\tenglish\\tenglish...", keyed by the full word (dot included),
+                  most common english spelling first
 """
 
 import json
@@ -49,6 +53,7 @@ READLEX = ROOT / "SCRIPTS/data/readlex/readlex.json"
 ENWIKI = ROOT / "SCRIPTS/data/wikipedia-word-frequency/enwiki-2023-04-13.txt"
 LEXICON_DIR = ROOT / "SCRIPTS/lexicon"
 RESOURCES = ROOT / "KeyBoard/Resources"
+APP_RESOURCES = ROOT / "ShavianKey/Resources"
 
 NAMING_DOT = "·"
 INITIALISM_DOT = "⸰"
@@ -326,6 +331,24 @@ def compile_translit(words):
             rec += "\n" + "\t".join(us)
         records.append(rec.encode())
 
+    write_records(RESOURCES / "translit.bin", records)
+    print(f"translit.bin: {len(records)} english words")
+
+
+def compile_reverse(words):
+    records = []
+    for shaw in sorted(words, key=lambda s: s.encode()):
+        english = words[shaw][1]
+        if english:
+            ranked = sorted(english, key=lambda w: (-english[w][GB], w))
+            records.append("\t".join([shaw] + ranked).encode())
+    APP_RESOURCES.mkdir(parents=True, exist_ok=True)
+    write_records(APP_RESOURCES / "reverse.bin", records)
+    print(f"reverse.bin: {len(records)} shavian words")
+
+
+def write_records(path, records):
+    """sorted utf-8 records -> the SHTR layout both translit.bin and reverse.bin use"""
     offsets, blob = [], bytearray()
     for rec in records:
         offsets.append(len(blob))
@@ -335,14 +358,14 @@ def compile_translit(words):
     out = bytearray(struct.pack("<4sHHII", b"SHTR", TRANSLIT_VERSION, 0, len(records), 0))
     out += struct.pack(f"<{len(offsets)}I", *offsets)
     out += blob
-    (RESOURCES / "translit.bin").write_bytes(out)
-    print(f"translit.bin: {len(records)} english words, {len(out) / 1e6:.2f} MB")
+    path.write_bytes(out)
 
 
 def compile_all():
     words = read_tsvs()
     compile_lexicon(words)
     compile_translit(words)
+    compile_reverse(words)
 
 
 # MARK: - fold user edits back into custom.tsv
