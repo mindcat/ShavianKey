@@ -24,6 +24,10 @@ class KeyboardViewController: UIInputViewController {
         let hostingController = UIHostingController(rootView: KeyboardView(state: state))
         hostingController.view.backgroundColor = .clear
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        // the keyboard is exactly as tall as its rows. without this iOS gives it its default height
+        // and SwiftUI centers the rows in it, leaving extra headroom above the bar
+        hostingController.sizingOptions = .intrinsicContentSize
+        hostingController.safeAreaRegions = []
 
         addChild(hostingController)
         view.addSubview(hostingController.view)
