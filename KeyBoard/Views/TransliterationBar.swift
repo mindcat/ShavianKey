@@ -29,6 +29,8 @@ struct TransliterationBar: View {
                             .fill(Color.blue.opacity(state.autoTranslate ? 0.3 : 0.0))
                             .animation(.easeInOut, value: state.autoTranslate)
                     )
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
@@ -48,7 +50,8 @@ struct TransliterationBar: View {
                 // not in the dictionary: "+" lets the user type the Shavian spelling themselves
                 Button(action: { state.startTeaching() }) {
                     Image(colorScheme == .dark ? "dict.plus.dark" : "dict.plus")
-                        .frame(maxHeight: .infinity)
+                        .frame(minWidth: 42, maxHeight: .infinity)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 Spacer(minLength: 0)
@@ -80,6 +83,8 @@ struct TransliterationBar: View {
                                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                                     .fill(highlighted ? .blue : .clear)
                             )
+                            .frame(maxHeight: .infinity)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

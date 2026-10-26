@@ -12,6 +12,7 @@ class KeyboardViewController: UIInputViewController {
 
     private var hostingController: UIHostingController<KeyboardView>?
     private var state: KeyboardState?
+    private var heightConstraint: NSLayoutConstraint?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -21,12 +22,18 @@ class KeyboardViewController: UIInputViewController {
 
     private func setupKeyboard() {
         let state = KeyboardState(proxy: textDocumentProxy)
-        let hostingController = UIHostingController(rootView: KeyboardView(state: state))
+        // the keyboard is exactly as tall as its rows. without a height constraint iOS gives it its
+        // default height, leaving extra headroom above the bar
+        let heightConstraint = view.heightAnchor.constraint(equalToConstant: 216)
+        heightConstraint.priority = .required - 1
+        heightConstraint.isActive = true
+        let keyboard = KeyboardView(state: state) { [weak self] height in
+            guard height > 0, let constraint = self?.heightConstraint, constraint.constant != height else { return }
+            constraint.constant = height
+        }
+        let hostingController = UIHostingController(rootView: keyboard)
         hostingController.view.backgroundColor = .clear
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        // the keyboard is exactly as tall as its rows. without this iOS gives it its default height
-        // and SwiftUI centers the rows in it, leaving extra headroom above the bar
-        hostingController.sizingOptions = .intrinsicContentSize
         hostingController.safeAreaRegions = []
 
         addChild(hostingController)
@@ -41,6 +48,7 @@ class KeyboardViewController: UIInputViewController {
 
         hostingController.didMove(toParent: self)
         self.hostingController = hostingController
+        self.heightConstraint = heightConstraint
         self.state = state
     }
 

@@ -29,7 +29,7 @@ struct PredictionBar: View {
             verticalDivider
 
             // Dictionary status button
-            dictionaryButton.frame(minWidth: 42)
+            dictionaryButton.frame(width: 42)
         }
         .frame(height: 38)
         .padding(.horizontal, 4)
@@ -54,6 +54,7 @@ struct PredictionBar: View {
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .fill(highlighted ? .blue : .clear)
                 )
+                .contentShape(Rectangle())  // the whole slot, not just the letters
         }
         .buttonStyle(.plain)
         .disabled(slot.text.isEmpty)
@@ -64,7 +65,8 @@ struct PredictionBar: View {
             state.handleDictButtonTap()
         }) {
             Image(dictButtonImageName)
-                .frame(maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         // Disable if no (shavian) word is typed

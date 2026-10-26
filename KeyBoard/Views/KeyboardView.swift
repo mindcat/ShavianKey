@@ -7,6 +7,8 @@ import SwiftUI
 
 struct KeyboardView: View {
     let state: KeyboardState
+    // the rows' natural height, for the controller's height constraint
+    var onHeight: (CGFloat) -> Void = { _ in }
 
     // BIG UI DECISIONS CONTROLLED WITH SHARED SETTINGS
     @AppStorage(SharedSettings.Key.proofing, store: SharedSettings.defaults) var proofing: Bool = true
@@ -26,6 +28,8 @@ struct KeyboardView: View {
                 .padding(.horizontal, hz_padding)
                 .padding(.top, top_padding)
                 .frame(maxWidth: .infinity)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeight($0) }
                 .background(
                     GeometryReader { geo in
                         Color.clear
@@ -43,7 +47,7 @@ struct KeyboardView: View {
                     .allowsHitTesting(false)
             }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .coordinateSpace(.named(KeyboardState.coordinateSpace))
     }
 

@@ -19,10 +19,11 @@ struct TeachBar: View {
         HStack(spacing: 8) {
             Button(action: { toLatin ? state.cancelTeachingLatin() : state.cancelTeaching() }) {
                 Image(colorScheme == .dark ? "dict.x.dark" : "dict.x")
-                    .frame(maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .frame(minWidth: 42)
+            .frame(width: 42)
 
             Text("«\(word)»")
                 .font(toLatin ? state.font.font(size: 18) : .system(size: 16, design: .monospaced))
@@ -42,10 +43,11 @@ struct TeachBar: View {
 
             Button(action: { toLatin ? state.finishTeachingLatin() : state.finishTeaching() }) {
                 Image(colorScheme == .dark ? "dict.check.dark" : "dict.check")
-                    .frame(maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .frame(minWidth: 42)
+            .frame(width: 42)
             .disabled(toLatin ? state.currentWord.isEmpty : !ShavianText.isProofable(state.currentWord))
         }
         .frame(height: 38)
