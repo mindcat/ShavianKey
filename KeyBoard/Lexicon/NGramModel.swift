@@ -57,8 +57,8 @@ nonisolated final class NGramModel: Sendable {
         try self.init(data: Data(contentsOf: url, options: .alwaysMapped), dialect: dialect)
     }
 
-    static func bundled(dialect: Dialect = .british) -> NGramModel? {
-        guard let url = Bundle.main.url(forResource: "ngram", withExtension: "bin") else { return nil }
+    static func bundled(dialect: Dialect = .british, in bundle: Bundle = .main) -> NGramModel? {
+        guard let url = bundle.url(forResource: "ngram", withExtension: "bin") else { return nil }
         return try? NGramModel(contentsOf: url, dialect: dialect)
     }
 
@@ -150,8 +150,9 @@ nonisolated final class NGramModel: Sendable {
 
     // the last one or two finished words before the cursor, as context tokens. "𐑲 𐑢𐑪𐑯𐑑 𐑑" ->
     // ["𐑢𐑪𐑯𐑑", "𐑑"], "𐑣𐑧𐑤𐑴. " -> ["<s>"], "𐑘𐑧𐑕, " -> ["𐑘𐑧𐑕", ","]. anything that isn't Shavian
-    // (english, numbers) breaks the context, which then comes back empty
-    static func context(before text: some StringProtocol) -> [String] {
+    // (english, numbers) breaks the context, which then comes back empty, unless `respell` gives
+    // its Shavian (·𐑖𐑷 → abc mode: the text is english the user typed as Shavian)
+    static func context(before text: some StringProtocol, respell: ((String) -> String?)? = nil) -> [String] {
         // only the tail matters; a line break starts a sentence
         let line = text.split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
         let words = line.split(whereSeparator: \.isWhitespace).suffix(3)
@@ -161,6 +162,8 @@ nonisolated final class NGramModel: Sendable {
             let trailing = raw.reversed().prefix { Self.isPunctuation($0) }
             if ShavianText.isProofable(ShavianText.normalize(core)) {
                 tokens.append(ShavianText.normalize(core))
+            } else if let shavian = respell?(core), ShavianText.isProofable(shavian) {
+                tokens.append(shavian)
             } else if !core.isEmpty {
                 tokens = []  // not Shavian
             }

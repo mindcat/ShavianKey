@@ -19,12 +19,14 @@ nonisolated enum KeyboardMode: String {
 // for holding switch
 nonisolated enum PickerMode: String, CaseIterable {
     case shavian1 = "s1"
+    case latin = "s1l"  // Shavian layout, finished words come out in Latin letters
     case symbols1 = "n1"
     case qwerty = "q"
 
     var displayName: String {
         switch self {
         case .shavian1: return "𐑖𐑷-1"
+        case .latin: return "𐑖𐑷→abc"
         case .symbols1: return "123"
         case .qwerty: return "qwe"
         }
@@ -32,7 +34,7 @@ nonisolated enum PickerMode: String, CaseIterable {
 
     var toKeyboardMode: KeyboardMode {
         switch self {
-        case .shavian1: return .shavian1
+        case .shavian1, .latin: return .shavian1
         case .symbols1: return .symbols1
         case .qwerty: return .qwerty
         }

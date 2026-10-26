@@ -45,7 +45,9 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				DataStructs.swift,
+				KeyboardState.swift,
 				Keymap.swift,
+				Lexicon/Latinizer.swift,
 				Lexicon/Learning.swift,
 				Lexicon/Lexicon.swift,
 				Lexicon/NGramModel.swift,
@@ -59,6 +61,7 @@
 		464102B60FDA45D6A08248EE /* Exceptions for "ShavianKey" folder in "ShavianKeyTests" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				ShavianFonts.swift,
 				SharedSettings.swift,
 			);
 			target = 8A26A522D1DE475087F56895 /* ShavianKeyTests */;
@@ -68,6 +71,7 @@
 			membershipExceptions = (
 				DataStructs.swift,
 				Keymap.swift,
+				Lexicon/Latinizer.swift,
 				Lexicon/Learning.swift,
 				Lexicon/Lexicon.swift,
 				Lexicon/NGramModel.swift,

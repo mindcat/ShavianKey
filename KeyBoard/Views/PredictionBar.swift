@@ -19,7 +19,7 @@ struct PredictionBar: View {
             verticalDivider
 
             // Center suggestion (word1 - autocorrect)
-            predictionButton(for: 0, highlighted: state.proof.autocorrect != nil)
+            predictionButton(for: 0, highlighted: state.centerApplies)
 
             verticalDivider
 
@@ -41,13 +41,12 @@ struct PredictionBar: View {
         let slot = state.proof.slots[index]
 
         Button(action: {
-            guard !slot.text.isEmpty else { return }
-            state.replaceCurrentWord(with: slot.text, addSpace: true)
+            state.pickSuggestion(slot)
         }) {
             Text(slot.label)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .font(state.font.font(size: 17))
+                .font(ShavianText.containsShavian(slot.label) ? state.font.font(size: 17) : .system(size: 17))
                 .foregroundColor(highlighted ? (colorScheme == .dark ? .black : .white) : (colorScheme == .dark ? .white : .black))
                 .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

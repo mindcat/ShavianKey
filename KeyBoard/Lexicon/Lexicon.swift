@@ -128,8 +128,8 @@ nonisolated final class Lexicon: Sendable {
     }
 
     // the copy inside the keyboard extension bundle
-    static func bundled(dialect: Dialect = .british) -> Lexicon? {
-        guard let url = Bundle.main.url(forResource: "lexicon", withExtension: "bin") else { return nil }
+    static func bundled(dialect: Dialect = .british, in bundle: Bundle = .main) -> Lexicon? {
+        guard let url = bundle.url(forResource: "lexicon", withExtension: "bin") else { return nil }
         return try? Lexicon(contentsOf: url, dialect: dialect)
     }
 

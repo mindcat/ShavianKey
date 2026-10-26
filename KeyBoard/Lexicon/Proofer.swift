@@ -66,6 +66,7 @@ nonisolated struct ProofResult: Equatable, Sendable {
     struct Slot: Equatable, Sendable {
         let text: String   // what gets inserted
         let label: String  // what the bar shows
+        var source: String? = nil  // ·𐑖𐑷 → abc: the Shavian word `text` is the english for
 
         static let empty = Slot(text: "", label: "")
     }

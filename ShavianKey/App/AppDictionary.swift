@@ -4,7 +4,7 @@
 //
 //  The app's view of the same dictionary the keyboard uses. The .bin files ship inside the
 //  keyboard extension (KeyBoard.appex), so the app reads them from there instead of bundling a
-//  second copy; reverse.bin (Shavian -> English) is the app's own.
+//  second copy.
 //
 
 import Foundation
@@ -16,13 +16,15 @@ final class AppDictionary {
     private(set) var lexicon: Lexicon?
     private(set) var transliterator: Transliterator?
     private(set) var reverse: Transliterator?  // same record format, keyed by Shavian
+    @ObservationIgnored private let homophones: HomophoneTable?
     private(set) var user: UserDictionary
     @ObservationIgnored private let store = UserDictionaryStore()
 
     init(dialect: Dialect = SharedSettings.dialect) {
         lexicon = Self.url("lexicon").flatMap { try? Lexicon(contentsOf: $0, dialect: dialect) }
         transliterator = Self.url("translit").flatMap { try? Transliterator(contentsOf: $0, dialect: dialect) }
-        reverse = Bundle.main.url(forResource: "reverse", withExtension: "bin").flatMap { try? Transliterator(contentsOf: $0) }
+        reverse = Self.url("reverse").flatMap { try? Transliterator(contentsOf: $0, dialect: dialect) }
+        homophones = Self.url("homophones").flatMap { try? Transliterator(contentsOf: $0) }.map(HomophoneTable.init)
         user = store.dictionary
     }
 
@@ -37,12 +39,14 @@ final class AppDictionary {
     func setDialect(_ dialect: Dialect) {
         lexicon = lexicon?.with(dialect: dialect)
         transliterator = transliterator?.with(dialect: dialect)
+        reverse = reverse?.with(dialect: dialect)
     }
 
     // MARK: - Words
 
     var vocabulary: Vocabulary { Vocabulary(lexicon: lexicon, user: user) }
     var transliteration: Transliteration { Transliteration(bundled: transliterator, user: user) }
+    var latinizer: Latinizer { Latinizer(reverse: reverse, homophones: homophones, user: user) }
 
     func edit(_ change: (inout UserDictionary) -> Void) {
         store.update(change)
@@ -58,10 +62,7 @@ final class AppDictionary {
 
     // english spellings of a Shavian word, most common first (taught ones before bundled)
     func english(for shavian: String) -> [String] {
-        let word = ShavianText.normalize(shavian)
-        let taught = user.transliterations.filter { $0.value.contains(word) }.map(\.key).sorted()
-        var seen = Set<String>()
-        return (taught + (reverse?.options(for: word) ?? [])).filter { seen.insert($0).inserted }
+        latinizer.options(for: shavian, after: nil, sentenceStart: false)
     }
 
     // MARK: - Converting running text
@@ -71,6 +72,7 @@ final class AppDictionary {
         let text: String      // original
         let options: [String] // conversions, best first; empty for spaces/punctuation/unknown words
         let isWord: Bool
+        var isGuess = false   // no english known: respelled by sound
     }
 
     // splits into words and everything between them, keeping every character
@@ -107,27 +109,30 @@ final class AppDictionary {
         }
     }
 
+    // same choices the keyboard's ·𐑖𐑷 → abc makes: homophones by the word before, capitals,
+    // and a respelling by sound for words with no english
     func toEnglish(_ text: String) -> [Token] {
+        let latinizer = self.latinizer
         var sentenceStart = true
+        var previous: String? = nil
         return Self.tokenize(text).enumerated().map { i, part in
             guard part.isWord else {
                 if part.text.contains(where: { ".!?\n".contains($0) }) { sentenceStart = true }
                 return Token(id: i, text: part.text, options: [], isWord: false)
             }
-            let options = english(for: part.text).map { Self.cased($0, like: part.text, sentenceStart: sentenceStart) }
+            guard ShavianText.isProofable(part.text) else {
+                sentenceStart = false
+                previous = part.text
+                return Token(id: i, text: part.text, options: [], isWord: true)
+            }
+            var options = latinizer.options(for: part.text, after: sentenceStart ? nil : previous, sentenceStart: sentenceStart)
+            let guess = options.isEmpty
+            if guess {
+                options = [latinizer.best(for: part.text, after: nil, sentenceStart: sentenceStart)]
+            }
             sentenceStart = false
-            return Token(id: i, text: part.text, options: options, isWord: true)
+            previous = options.first
+            return Token(id: i, text: part.text, options: options, isWord: true, isGuess: guess)
         }
-    }
-
-    // ⸰ -> ALL CAPS, · or a sentence start -> Capitalised. "i" is always a capital
-    static func cased(_ english: String, like shavian: String, sentenceStart: Bool) -> String {
-        if shavian.hasPrefix(ShavianText.initialismDot) {
-            return english.uppercased()
-        }
-        if shavian.hasPrefix(ShavianText.namingDot) || sentenceStart || english == "i" || english.hasPrefix("i'") {
-            return english.prefix(1).uppercased() + english.dropFirst()
-        }
-        return english
     }
 }

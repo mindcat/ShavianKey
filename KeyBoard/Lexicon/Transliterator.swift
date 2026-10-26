@@ -45,8 +45,8 @@ nonisolated final class Transliterator: Sendable {
         try self.init(data: Data(contentsOf: url, options: .alwaysMapped), dialect: dialect)
     }
 
-    static func bundled(dialect: Dialect = .british) -> Transliterator? {
-        guard let url = Bundle.main.url(forResource: "translit", withExtension: "bin") else { return nil }
+    static func bundled(dialect: Dialect = .british, in bundle: Bundle = .main) -> Transliterator? {
+        guard let url = bundle.url(forResource: "translit", withExtension: "bin") else { return nil }
         return try? Transliterator(contentsOf: url, dialect: dialect)
     }
 

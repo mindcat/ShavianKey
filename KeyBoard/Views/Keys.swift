@@ -113,6 +113,22 @@ struct SwitchKey: View {
 struct SpaceKey: View {
     var holdOptions: [String]? = nil  // qwerty: quick punctuation
     let state: KeyboardState
+    @Environment(\.colorScheme) var colorScheme
+
+    // ·𐑖𐑷 → abc says so on the space bar
+    @ViewBuilder
+    private var label: some View {
+        if state.latinActive {
+            Text("→ abc")
+                .font(.system(size: 15))
+                .foregroundColor(colorScheme == .dark ? .white.opacity(0.7) : .black.opacity(0.6))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(height: 42)
+                .background(KeyBackground())
+        } else {
+            KeyIcon(systemName: "space", size: 16)
+        }
+    }
 
     var body: some View {
         if let holdOptions {
@@ -124,7 +140,7 @@ struct SpaceKey: View {
                     onSwipe: { state.handleSwipe($0) }
                 ))
         } else {
-            KeyIcon(systemName: "space", size: 16)
+            label
                 .onTapGesture {
                     state.spaceTapped()
                 }

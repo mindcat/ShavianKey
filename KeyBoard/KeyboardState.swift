@@ -56,19 +56,41 @@ final class KeyboardState {
     @ObservationIgnored private var proofedContext: [String] = []  // and the words before it
     @ObservationIgnored private var proofTask: Task<Void, Never>? = nil
 
+    // waits for the bar to catch up with what's typed (proofing runs in the background). for tests
+    func settle() async {
+        await proofTask?.value
+    }
+
     // dictionary: bundled lexicon + transliteration table (both mmapped) + the user's edits
     @ObservationIgnored private var dialect = SharedSettings.dialect
     @ObservationIgnored private var lexicon: Lexicon?
     @ObservationIgnored private var transliterator: Transliterator?
-    @ObservationIgnored private let userDictionary = UserDictionaryStore()
+    @ObservationIgnored private let userDictionary: UserDictionaryStore
     @ObservationIgnored private var proofer: Proofer
     @ObservationIgnored private var transliteration: Transliteration
     // next-word prediction: bundled n-grams + what's learned from typing
     @ObservationIgnored private var ngrams: NGramModel?
-    @ObservationIgnored private let learnedStore = LearnedStore()
+    @ObservationIgnored private let learnedStore: LearnedStore
     @ObservationIgnored private var predictor: Predictor
     @ObservationIgnored private var lastLearned: (word: String, context: [String], at: String)? = nil
     @ObservationIgnored private var unsavedLearning = 0
+
+    // ·𐑖𐑷 → abc: Shavian typed, english written (see Latinizer). a flag on top of the layout, so
+    // symbols stay usable; kept in the keyboard's own defaults like auto-transliterate
+    var latinOutput: Bool = UserDefaults.standard.bool(forKey: KeyboardState.latinOutputKey) {
+        didSet { UserDefaults.standard.set(latinOutput, forKey: Self.latinOutputKey) }
+    }
+    nonisolated private static let latinOutputKey = "latin_output"
+    @ObservationIgnored private var reverse: Transliterator?
+    @ObservationIgnored private let homophones: HomophoneTable?
+    @ObservationIgnored private var latinizer: Latinizer
+    // backspace right after a word was written in Latin brings the Shavian back, and it stays
+    @ObservationIgnored private var lastLatin: (typed: String, inserted: String, learned: [String])? = nil
+    @ObservationIgnored private var keepShavian: String? = nil
+    // english written recently -> the Shavian it came from, so context reads the english back exactly
+    @ObservationIgnored private var recentLatin: [String: String] = [:]
+    // Shavian word being given an english spelling, typed on QWERTY ("+" in ·𐑖𐑷 → abc)
+    var teachingLatin: String? = nil
 
     // backspace right after an autocorrect puts the typed word back (and space won't redo it)
     @ObservationIgnored private var lastAutocorrect: (original: String, replacement: String)? = nil
@@ -95,14 +117,26 @@ final class KeyboardState {
     @ObservationIgnored private var isDeleting = false
     @ObservationIgnored private var deleteTimer: Timer?
 
-    init(proxy: UITextDocumentProxy) {
+    // `bundle` and `storage` (where userdict.json and learned.json go) are for tests
+    init(proxy: UITextDocumentProxy, bundle: Bundle = .main, storage: URL? = nil) {
         self.proxy = proxy
-        let lexicon = Lexicon.bundled(dialect: dialect)
-        let transliterator = Transliterator.bundled(dialect: dialect)
-        let ngrams = NGramModel.bundled(dialect: dialect)
+        userDictionary = storage.map { UserDictionaryStore(locations: [$0.appendingPathComponent(UserDictionary.fileName)]) }
+            ?? UserDictionaryStore()
+        learnedStore = storage.map { LearnedStore(locations: [$0.appendingPathComponent(LearnedModel.fileName)]) }
+            ?? LearnedStore()
+        let dialect = self.dialect
+        let lexicon = Lexicon.bundled(dialect: dialect, in: bundle)
+        let transliterator = Transliterator.bundled(dialect: dialect, in: bundle)
+        let ngrams = NGramModel.bundled(dialect: dialect, in: bundle)
+        let homophones = HomophoneTable.bundled(in: bundle)
+        self.homophones = homophones
+        let reverse = bundle.url(forResource: "reverse", withExtension: "bin")
+            .flatMap { try? Transliterator(contentsOf: $0, dialect: dialect) }
         self.lexicon = lexicon
         self.transliterator = transliterator
         self.ngrams = ngrams
+        self.reverse = reverse
+        self.latinizer = Latinizer(reverse: reverse, homophones: homophones, user: userDictionary.dictionary)
         let vocabulary = Vocabulary(lexicon: lexicon, user: userDictionary.dictionary)
         let learned = learnedStore.value
         self.proofer = Proofer(vocabulary: vocabulary, learned: learned)
@@ -129,6 +163,7 @@ final class KeyboardState {
             lexicon = lexicon?.with(dialect: dialect)
             transliterator = transliterator?.with(dialect: dialect)
             ngrams = ngrams?.with(dialect: dialect)
+            reverse = reverse?.with(dialect: dialect)
         }
         // the app may have cleared what's learned (unsaved learning was saved when the keyboard hid)
         let learnedChanged = learnedStore.reload()
@@ -150,6 +185,7 @@ final class KeyboardState {
         proofer = Proofer(vocabulary: vocabulary, learned: learned)
         transliteration = Transliteration(bundled: transliterator, user: userDictionary.dictionary, learned: learned)
         predictor = Predictor(ngrams: ngrams, vocabulary: vocabulary, learned: learned)
+        latinizer = Latinizer(reverse: reverse, homophones: homophones, user: userDictionary.dictionary)
         proofedWord = nil
     }
 
@@ -171,6 +207,7 @@ final class KeyboardState {
             shift = .off
         }
         lastAutocorrect = nil
+        lastLatin = nil
         Haptics.play(.light)
         updateSuggestions()
         lastTapTime = now
@@ -205,6 +242,8 @@ final class KeyboardState {
         lastTapTime = now
         lastTapButton = "SW"
         resetShiftOutsideQwerty()
+        proofedWord = nil
+        updateSuggestions()
     }
 
     func shiftTapped() {
@@ -225,6 +264,7 @@ final class KeyboardState {
     // insert a character picked from a hold menu (no double tap pairing afterwards)
     func insertPicked(_ text: String) {
         lastAutocorrect = nil
+        lastLatin = nil
         transliterateBeforeBoundary(text)
         insertText(text)
         if shift == .once {
@@ -241,12 +281,19 @@ final class KeyboardState {
             Haptics.play(.light)
             return
         }
+        if teachingLatin != nil && !currentWord.isEmpty {
+            finishTeachingLatin()
+            Haptics.play(.light)
+            return
+        }
         let autotranslateActive = autoTranslateActive
         // only if the proof is for what's actually typed (it's computed in the background)
         let word = currentWord
         let autocorrection = proofing && proofedWord == word && word != rejectedAutocorrect ? proof.autocorrect : nil
 
-        if autotranslateActive {
+        if latinActive && ShavianText.isProofable(word) && word != keepShavian {
+            writeLatin(typed: word, shavian: autocorrection ?? word, boundary: " ")
+        } else if autotranslateActive {
             replaceCurrentWord(with: transliterations[0], addSpace: true)
         } else if let autocorrection {
             replaceCurrentWord(with: autocorrection, addSpace: true)
@@ -255,6 +302,7 @@ final class KeyboardState {
             insertText(" ")
             updateSuggestions()
         }
+        keepShavian = nil
 
         Haptics.play(.light)
     }
@@ -271,7 +319,7 @@ final class KeyboardState {
     }
 
     func deleteTapped() {
-        if undoAutocorrect() {
+        if undoLatin() || undoAutocorrect() {
             Haptics.play(.medium)
             return
         }
@@ -302,6 +350,24 @@ final class KeyboardState {
         }
         insertText(last.original)
         rejectedAutocorrect = last.original
+        updateSuggestions()
+        return true
+    }
+
+    private func undoLatin() -> Bool {
+        defer { lastLatin = nil }
+        guard let last = lastLatin, (proxy.documentContextBeforeInput ?? "").hasSuffix(last.inserted) else { return false }
+        for _ in 0..<last.inserted.count {
+            proxy.deleteBackward()
+        }
+        if learningOn, let learnt = lastLearned, learnt.context == last.learned {
+            learnedStore.modify { $0.unlearn(learnt.word, after: learnt.context) }
+            lastLearned = nil
+            learningChanged()
+            rebuildDictionaries()
+        }
+        insertText(last.typed)
+        keepShavian = last.typed
         updateSuggestions()
         return true
     }
@@ -344,6 +410,7 @@ final class KeyboardState {
     func openModePicker(anchor: CGRect) {
         let modes = PickerMode.allCases
         openHoldMenu(HoldMenu(labels: modes.map(\.displayName), anchor: anchor, layout: .column, highlighted: nil) { [weak self] i in
+            self?.latinOutput = modes[i] == .latin
             self?.setMode(modes[i].toKeyboardMode)
             Haptics.play(.light)
         })
@@ -397,6 +464,8 @@ final class KeyboardState {
     private func setMode(_ mode: KeyboardMode) {
         currentMode = mode
         resetShiftOutsideQwerty()
+        proofedWord = nil  // the bar depends on the mode now (english labels in ·𐑖𐑷 → abc)
+        updateSuggestions()
     }
 
     // shift is manual only (no auto caps), and never carries over from qwerty.
@@ -404,6 +473,7 @@ final class KeyboardState {
     private func resetShiftOutsideQwerty() {
         if currentMode != .qwerty {
             shift = .off
+            teachingLatin = nil
         } else {
             teaching = nil
         }
@@ -412,14 +482,140 @@ final class KeyboardState {
     // MARK: - Transliteration
 
     private var autoTranslateActive: Bool {
-        currentMode == .qwerty && transliterationOn && autoTranslate && !transliterations.isEmpty
+        currentMode == .qwerty && transliterationOn && autoTranslate && !transliterations.isEmpty && teachingLatin == nil
     }
 
-    // with auto-transliterate on, punctuation or return ends the word just like space does
+    var latinActive: Bool {
+        latinOutput && currentMode != .qwerty && teaching == nil
+    }
+
+    // with auto-transliterate (or ·𐑖𐑷 → abc) on, punctuation or return ends the word just like space does
     private func transliterateBeforeBoundary(_ text: String) {
-        guard autoTranslateActive, let c = text.first,
+        guard let c = text.first,
               c == "\n" || c == "\t" || (Self.isWordBoundaryPunctuation(c) && c != "'" && c != "-") else { return }
-        replaceCurrentWord(with: transliterations[0], addSpace: false)
+        if autoTranslateActive {
+            replaceCurrentWord(with: transliterations[0], addSpace: false)
+        } else if latinActive && ShavianText.isProofable(currentWord) && currentWord != keepShavian {
+            writeLatin(typed: currentWord, shavian: currentWord, boundary: "")
+        }
+        keepShavian = nil
+    }
+
+    // MARK: - ·𐑖𐑷 → abc
+
+    // the english word before the cursor's word, for picking a homophone. nil at a sentence start
+    private var previousEnglish: String? {
+        guard !atSentenceStart else { return nil }
+        let before = (proxy.documentContextBeforeInput ?? "").dropLast(currentWord.count)
+        guard let last = before.split(whereSeparator: \.isWhitespace).last else { return nil }
+        let core = last.trimmingCharacters(in: .punctuationCharacters.union(.symbols).subtracting(CharacterSet(charactersIn: "·⸰")))
+        if ShavianText.isProofable(core) {
+            return latinizer.options(for: core, after: nil, sentenceStart: false).first  // a word kept in Shavian
+        }
+        return core.isEmpty ? nil : core
+    }
+
+    // the typed word becomes english: learned as the Shavian it is, written as the english it means
+    private func writeLatin(typed: String, shavian: String, boundary: String) {
+        let english = latinizer.best(for: shavian, after: previousEnglish, sentenceStart: atSentenceStart)
+        let context = self.context
+        learn(shavian, after: context, at: (proxy.documentContextBeforeInput ?? "") + boundary)
+        replaceCurrentWord(with: english + boundary, addSpace: false)
+        rememberLatin(english, from: shavian)
+        lastLatin = boundary.isEmpty ? nil : (typed, english + boundary, context)
+    }
+
+    private func rememberLatin(_ english: String, from shavian: String) {
+        if recentLatin.count > 100 {
+            recentLatin.removeAll()
+        }
+        recentLatin[english.lowercased()] = ShavianText.normalize(shavian)
+    }
+
+    // the bar in ·𐑖𐑷 → abc: center is the english space will write, right another reading (their /
+    // there) or the english of the best completion, left keeps the Shavian as typed
+    private func latinBar(_ result: ProofResult, word: String) -> ProofResult {
+        let previous = previousEnglish, sentenceStart = atSentenceStart
+        func slot(_ shavian: String, english: String? = nil) -> ProofResult.Slot {
+            let text = english ?? latinizer.best(for: shavian, after: previous, sentenceStart: sentenceStart)
+            return ProofResult.Slot(text: text, label: text, source: shavian)
+        }
+        var bar = result
+        if word.isEmpty {
+            // next-word predictions
+            for i in 0..<3 where !result.slots[i].text.isEmpty {
+                bar.slots[i] = slot(result.slots[i].text)
+            }
+            return bar
+        }
+        let shavian = result.autocorrect ?? word
+        let readings = latinizer.options(for: shavian, after: previous, sentenceStart: sentenceStart)
+        bar.slots[0] = slot(shavian, english: readings.first)
+        if readings.count > 1 {
+            bar.slots[1] = slot(shavian, english: readings[1])
+        } else if let completion = result.slots[0...1].map(\.text).first(where: { !$0.isEmpty && $0 != shavian }) {
+            bar.slots[1] = slot(completion)
+        } else {
+            bar.slots[1] = .empty
+        }
+        return bar
+    }
+
+    // center highlighted: space will change the word
+    var centerApplies: Bool {
+        latinActive ? ShavianText.isProofable(currentWord) : proof.autocorrect != nil
+    }
+
+    // a bar slot was tapped
+    func pickSuggestion(_ slot: ProofResult.Slot) {
+        guard !slot.text.isEmpty else { return }
+        if let shavian = slot.source {
+            learn(shavian, after: context, at: (proxy.documentContextBeforeInput ?? "") + " ")
+            let typed = currentWord
+            replaceCurrentWord(with: slot.text, addSpace: true)
+            rememberLatin(slot.text, from: shavian)
+            if !typed.isEmpty {
+                lastLatin = (typed, slot.text + " ", lastLearned?.context ?? [])
+            }
+        } else {
+            replaceCurrentWord(with: slot.text, addSpace: true)
+        }
+    }
+
+    // "+" on an unknown word in ·𐑖𐑷 → abc: type its english on QWERTY. space (or ✓) saves it,
+    // × puts the Shavian back
+    func startTeachingLatin() {
+        let shavian = currentWord
+        guard ShavianText.isProofable(shavian) else { return }
+        for _ in 0..<shavian.count {
+            proxy.deleteBackward()
+        }
+        teachingLatin = ShavianText.normalize(shavian)
+        setMode(.qwerty)
+        Haptics.play(.medium)
+    }
+
+    func finishTeachingLatin() {
+        guard let shavian = teachingLatin else { return }
+        let english = currentWord
+        guard !english.isEmpty else { return }
+        editDictionary { $0.teach(english, as: shavian) }
+        learn(shavian, after: context, at: (proxy.documentContextBeforeInput ?? "") + " ")
+        replaceCurrentWord(with: english, addSpace: true)
+        rememberLatin(english, from: shavian)
+        teachingLatin = nil
+        setMode(.shavian1)
+    }
+
+    func cancelTeachingLatin() {
+        guard let shavian = teachingLatin else { return }
+        for _ in 0..<currentWord.count {
+            proxy.deleteBackward()
+        }
+        insertText(shavian)
+        teachingLatin = nil
+        keepShavian = shavian
+        setMode(.shavian1)
     }
 
     // "+" on the QWERTY bar: the english word isn't known, so swap it for its Shavian spelling,
@@ -491,6 +687,8 @@ final class KeyboardState {
     func handleDictButtonTap() {
         let word = currentWord
         switch dictButtonState {
+        case .plus where latinActive:
+            startTeachingLatin()
         case .plus:
             // didn't exist, adding it
             editDictionary { $0.add(word) }
@@ -536,7 +734,13 @@ final class KeyboardState {
 
     // the words before the current one, as n-gram context
     private var context: [String] {
-        NGramModel.context(before: (proxy.documentContextBeforeInput ?? "").dropLast(currentWord.count))
+        // getCurrentWord, not currentWord: this also runs mid-replacement, before the bar catches up
+        let before = (proxy.documentContextBeforeInput ?? "").dropLast(getCurrentWord().count)
+        guard latinOutput else { return NGramModel.context(before: before) }
+        // the text is english written from Shavian: read it back
+        return NGramModel.context(before: before) { [recentLatin, transliteration] english in
+            recentLatin[english.lowercased()] ?? transliteration.options(for: english, sentenceStart: false).first
+        }
     }
 
     private func updatePredictions(keepDictButton: DictButtonState? = nil) {
@@ -548,7 +752,8 @@ final class KeyboardState {
         proofTask?.cancel()
         // nothing typed yet: what's likely next. a few binary searches, fine on the main thread
         if word.isEmpty {
-            proof = .predictions(predictor.predictions(after: context))
+            let predictions = ProofResult.predictions(predictor.predictions(after: context))
+            proof = latinActive ? latinBar(predictions, word: word) : predictions
             proofedWord = word
             proofedContext = context
             dictButtonState = keepDictButton ?? .plus
@@ -570,7 +775,7 @@ final class KeyboardState {
                 proofer.proof(word, context: predictor.successors(after: context))
             }.value
             guard let self, !Task.isCancelled, self.currentWord == word else { return }
-            self.proof = result
+            self.proof = self.latinActive ? self.latinBar(result, word: word) : result
             self.proofedWord = word
             self.proofedContext = context
             self.dictButtonState = keepDictButton ?? (result.wordExists ? .checked : .plus)
@@ -608,15 +813,19 @@ final class KeyboardState {
     }
 
     private func learnWord(endingWith tail: String) {
-        guard learningOn else { return }
         let before = proxy.documentContextBeforeInput ?? ""
-        let typed = getCurrentWord()
-        let word = ShavianText.normalize(typed + tail)
-        // the same spot twice (a double tap swapping . for its pair) is one word
-        guard ShavianText.isProofable(word), lastLearned?.at != before + tail else { return }
-        let context = NGramModel.context(before: before.dropLast(typed.count))
+        let word = getCurrentWord() + tail
+        guard ShavianText.isProofable(ShavianText.normalize(word)) else { return }
+        learn(word, after: context, at: before + tail)
+    }
+
+    // `at`: the text up to the word's end, so the same spot isn't learned twice (a double tap
+    // swapping . for its pair, or a word written in Latin and then ended)
+    private func learn(_ word: String, after context: [String], at spot: String) {
+        let word = ShavianText.normalize(word)
+        guard learningOn, ShavianText.isProofable(word), lastLearned?.at != spot else { return }
         learnedStore.modify { $0.learn(word, after: context) }
-        lastLearned = (word, context, before + tail)
+        lastLearned = (word, context, spot)
         learningChanged()
         rebuildDictionaries()  // cheap: the model is copy-on-write, the proofer's cost table is 49×49
     }

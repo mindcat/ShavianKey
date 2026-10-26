@@ -4,7 +4,7 @@
 //
 //  English <-> Shavian for running text. Every word in the result is tappable when it has more
 //  than one spelling (read -> 𐑮𐑰𐑛 / 𐑮𐑧𐑛, 𐑞𐑺 -> their / there); words the dictionary doesn't
-//  know are left as typed and dimmed.
+//  know are dimmed: left as typed into Shavian, spelled by sound into English.
 //
 
 import SwiftUI
@@ -126,6 +126,7 @@ struct ConvertView: View {
             .tint(.primary)
         } else if let only = token.options.first {
             Text(only).font(font)
+                .foregroundStyle(token.isGuess ? .secondary : .primary)  // spelled by sound
         } else {
             // spaces and punctuation as typed; unknown words dimmed
             Text(token.text.replacingOccurrences(of: "\n", with: " "))

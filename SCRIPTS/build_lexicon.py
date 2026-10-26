@@ -49,9 +49,14 @@ Compiled outputs (KeyBoard/Resources/, little endian, mmapped by the keyboard):
                 dialect, else 255 + 16·log2(p(next | context))
         blob    the words, utf-8
 
-    reverse.bin   shavian -> english (app only, ShavianKey/Resources/), same layout as translit.bin:
-                  records "shaw\\tenglish\\tenglish...", keyed by the full word (dot included),
-                  most common english spelling first
+    reverse.bin   shavian -> english, same layout as translit.bin: records "shaw\\tenglish\\tenglish...",
+                  keyed by the full word (dot included), most common english spelling first; american
+                  order (color before colour) after "\\n" when it differs
+
+    homophones.bin  which english reading of a shavian word fits after the previous english word
+                  (𐑞𐑺: "over there", "their car"). same layout, records "prev\\tword:count\\tword:count...",
+                  counts from tatoeba. the record "#fixed" lists words context must never pick
+                  over the usual reading (colour/color, right/rite: same part of speech)
 """
 
 import gzip
@@ -69,7 +74,6 @@ TATOEBA = ROOT / "SCRIPTS/data/tatoeba/eng-ngrams.tsv.gz"
 ENWIKI = ROOT / "SCRIPTS/data/wikipedia-word-frequency/enwiki-2023-04-13.txt"
 LEXICON_DIR = ROOT / "SCRIPTS/lexicon"
 RESOURCES = ROOT / "KeyBoard/Resources"
-APP_RESOURCES = ROOT / "ShavianKey/Resources"
 
 NAMING_DOT = "·"
 INITIALISM_DOT = "⸰"
@@ -458,16 +462,92 @@ def compile_translit(words):
     print(f"translit.bin: {len(records)} english words")
 
 
-def compile_reverse(words):
+# british -> american spelling changes; two readings of one shavian word that differ by one of
+# these (and share a part of speech) are the same word spelled two ways
+AMERICAN_SPELLINGS = [("our", "or"), ("isation", "ization"), ("ise", "ize"), ("ising", "izing"), ("ised", "ized"),
+                      ("yse", "yze"), ("tre", "ter"), ("ogue", "og"), ("ence", "ense"), ("lled", "led"),
+                      ("lling", "ling"), ("ller", "ler"), ("ae", "e"), ("oe", "e"), ("mme", "m"), ("grey", "gray"),
+                      ("tyre", "tire"), ("cheque", "check"), ("mould", "mold"), ("plough", "plow"), ("kerb", "curb")]
+
+
+def parts_of_speech():
+    """english -> its main parts of speech (BNC count at least 5% of its top one; all, if BNC never saw it)"""
+    counts = defaultdict(dict)
+    for r in load(READLEX):
+        tags = counts[r["Latn"].lower()]
+        pos = r["pos"].split("-")[0]
+        tags[pos] = max(tags.get(pos, 0), r["freq"])
+    pos = defaultdict(set)
+    for w, tags in counts.items():
+        top = max(tags.values())
+        pos[w] = {p for p, c in tags.items() if c >= top * 0.05}
+    return pos
+
+
+def american_of(british, candidates):
+    for gb, us in AMERICAN_SPELLINGS:
+        start = british.find(gb)
+        while start >= 0:
+            alt = british[:start] + us + british[start + len(gb):]
+            if alt in candidates:
+                return alt
+            start = british.find(gb, start + 1)
+    return None
+
+
+def compile_reverse(words, pos):
     records = []
     for shaw in sorted(words, key=lambda s: s.encode()):
         english = words[shaw][1]
-        if english:
-            ranked = sorted(english, key=lambda w: (-english[w][GB], w))
-            records.append("\t".join([shaw] + ranked).encode())
-    APP_RESOURCES.mkdir(parents=True, exist_ok=True)
-    write_records(APP_RESOURCES / "reverse.bin", records)
+        if not english:
+            continue
+        gb = sorted(english, key=lambda w: (-english[w][GB], w))
+        # american puts its own spelling right where the british one was
+        us = list(gb)
+        for w in gb:
+            alt = american_of(w, english)
+            if alt and pos[w] & pos[alt] and us.index(alt) > us.index(w):
+                us.remove(alt)
+                us.insert(us.index(w), alt)
+        rec = "\t".join([shaw] + gb)
+        if us != gb:
+            rec += "\n" + "\t".join(us)
+        records.append(rec.encode())
+    write_records(RESOURCES / "reverse.bin", records)
     print(f"reverse.bin: {len(records)} shavian words")
+
+
+def compile_homophones(words, pos):
+    # shavian words with several english readings, and which readings context may choose
+    groups = [list(english) for _, (_, english) in words.items() if len(english) > 1]
+    choosable, members = set(), set()
+    for group in groups:
+        group = [w.lower() for w in group]
+        members.update(group)
+        for w in group:
+            others = [o for o in group if o != w]
+            if pos[w] and all(pos[o] and not (pos[w] & pos[o]) for o in others):
+                choosable.add(w)
+    fixed = members - choosable
+
+    after = defaultdict(dict)  # prev english -> {word: count}
+    for line in gzip.decompress(TATOEBA.read_bytes()).decode().splitlines():
+        if line.startswith("#"):
+            continue
+        gram, c = line.rsplit("\t", 1)
+        gram = gram.split(" ")
+        if len(gram) == 2 and gram[1].lower() in members and int(c) >= 2 and gram[0] not in (COMMA,):
+            after[gram[0].lower()][gram[1].lower()] = int(c)
+    # only contexts where a choosable word shows up are any use
+    after = {prev: counts for prev, counts in after.items() if any(w in choosable for w in counts)}
+
+    records = [("#fixed\t" + "\t".join(sorted(fixed))).encode()]
+    for prev in sorted(after, key=lambda s: s.encode()):
+        items = sorted(after[prev].items(), key=lambda kv: -kv[1])
+        records.append(("\t".join([prev] + [f"{w}:{c}" for w, c in items])).encode())
+    records.sort()
+    write_records(RESOURCES / "homophones.bin", records)
+    print(f"homophones.bin: {len(after)} contexts, {len(choosable)} choosable words")
 
 
 # a context needs this many sightings, and keeps its most likely successors
@@ -602,7 +682,9 @@ def compile_all():
     words = read_tsvs()
     compile_lexicon(words)
     compile_translit(words)
-    compile_reverse(words)
+    pos = parts_of_speech()
+    compile_reverse(words, pos)
+    compile_homophones(words, pos)
     compile_ngrams(words)
 
 

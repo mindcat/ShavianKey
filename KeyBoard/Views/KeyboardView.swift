@@ -50,11 +50,13 @@ struct KeyboardView: View {
     private var keyboardLayout: some View {
         VStack(spacing: 6) {
             if state.currentMode == .qwerty {
-                if transliteration {
+                if let shavian = state.teachingLatin {
+                    TeachBar(state: state, word: shavian, toLatin: true)
+                } else if transliteration {
                     TransliterationBar(state: state)
                 }
             } else if let english = state.teaching {
-                TeachBar(state: state, english: english)
+                TeachBar(state: state, word: english, toLatin: false)
             } else if proofing {
                 PredictionBar(state: state)
             }
