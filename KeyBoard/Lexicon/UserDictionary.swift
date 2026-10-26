@@ -16,6 +16,18 @@ struct UserDictionary: Codable, Equatable, Sendable {
     var version = 1
     var added: [String: Double] = [:]  // word (with its · / ⸰) -> freq per billion
     var removed: Set<String> = []      // bundled words the user deleted
+    var transliterations: [String: [String]] = [:]  // lowercased english -> shavian spellings taught on QWERTY
+
+    init() {}
+
+    // older files don't have every field
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        added = try c.decodeIfPresent([String: Double].self, forKey: .added) ?? [:]
+        removed = try c.decodeIfPresent(Set<String>.self, forKey: .removed) ?? []
+        transliterations = try c.decodeIfPresent([String: [String]].self, forKey: .transliterations) ?? [:]
+    }
 
     mutating func add(_ word: String) {
         let word = ShavianText.normalize(word)
@@ -29,6 +41,18 @@ struct UserDictionary: Codable, Equatable, Sendable {
         let word = ShavianText.normalize(word)
         added[word] = nil
         removed.insert(word)
+        for (english, spellings) in transliterations where spellings.contains(word) {
+            let rest = spellings.filter { $0 != word }
+            transliterations[english] = rest.isEmpty ? nil : rest
+        }
+    }
+
+    // `shavian` becomes the first option for `english`, and a word if it wasn't one
+    mutating func teach(_ english: String, as shavian: String) {
+        let shavian = ShavianText.normalize(shavian)
+        let key = english.lowercased()
+        add(shavian)
+        transliterations[key] = [shavian] + (transliterations[key] ?? []).filter { $0 != shavian }
     }
 
     // u8 score on the same scale as lexicon.bin (see SCORE_SCALE in build_lexicon.py)

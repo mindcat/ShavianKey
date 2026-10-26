@@ -44,25 +44,46 @@ struct TransliterationBar: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(.secondary.opacity(0.5))
 
-            // Scrollable Transliteration Buttons
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(state.transliterations, id: \.self) { shavianWord in
-                        Button(action: {
-                            state.replaceCurrentWord(with: shavianWord, addSpace: true)
-                            Haptics.play(.light)
-                        }) {
-                            Text(shavianWord)
-                                .font(.custom("InterAlia-Regular", size: 18))
-                                .foregroundColor(colorScheme == .dark ? .white : .black)
-                                .padding(.horizontal, 8)
-                        }
-                        .buttonStyle(.plain)
-                    }
+            if state.transliterations.isEmpty && !state.currentWord.isEmpty {
+                // not in the dictionary: "+" lets the user type the Shavian spelling themselves
+                Button(action: { state.startTeaching() }) {
+                    Image(colorScheme == .dark ? "dict.plus.dark" : "dict.plus")
+                        .frame(maxHeight: .infinity)
                 }
+                .buttonStyle(.plain)
+                Spacer(minLength: 0)
+            } else {
+                options
             }
         }
         .frame(height: 38)
         .padding(.horizontal, 4)
+    }
+
+    // Scrollable Transliteration Buttons. with auto-transliterate on, the first one is what space
+    // will insert, so it's highlighted like the prediction bar's autocorrect
+    private var options: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(Array(state.transliterations.enumerated()), id: \.element) { i, shavianWord in
+                    let highlighted = i == 0 && state.autoTranslate
+                    Button(action: {
+                        state.replaceCurrentWord(with: shavianWord, addSpace: true)
+                        Haptics.play(.light)
+                    }) {
+                        Text(shavianWord)
+                            .font(.custom("InterAlia-Regular", size: 18))
+                            .foregroundColor(highlighted != (colorScheme == .dark) ? .white : .black)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .fill(highlighted ? .blue : .clear)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 }

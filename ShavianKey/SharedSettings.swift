@@ -15,10 +15,21 @@ enum SharedSettings {
         static let proofing = "proofing"            // predictions & autocorrect
         static let transliteration = "transliteration"
         static let leftDelete = "left_delete"
+        static let dialect = "dialect"              // Dialect.rawValue
     }
 
     // matches the @AppStorage defaults, UserDefaults.bool would say false for unset keys
     static func bool(_ key: String, default fallback: Bool = true) -> Bool {
         defaults.object(forKey: key) as? Bool ?? fallback
     }
+
+    static var dialect: Dialect {
+        defaults.string(forKey: Key.dialect).flatMap(Dialect.init(rawValue:)) ?? .british
+    }
+}
+
+// which pronunciation's spellings rank first when ReadLex has more than one (𐑭𐑓𐑑𐑼 / 𐑨𐑓𐑑𐑼)
+enum Dialect: String, CaseIterable, Sendable {
+    case british   // RRP
+    case american  // GenAm, then trap-bath
 }

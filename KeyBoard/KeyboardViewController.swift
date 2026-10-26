@@ -43,6 +43,7 @@ class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         // haptics need Full Access
         Haptics.enabled = hasFullAccess
+        state?.reloadSettings()
         state?.refresh()
     }
 

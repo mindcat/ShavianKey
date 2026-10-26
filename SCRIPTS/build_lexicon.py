@@ -5,7 +5,7 @@ ShavianKey lexicon pipeline (stdlib only).
     python3 SCRIPTS/build_lexicon.py extract    # readlex.json + enwiki  -> SCRIPTS/lexicon/*.tsv
     python3 SCRIPTS/build_lexicon.py compile    # SCRIPTS/lexicon/*.tsv  -> KeyBoard/Resources/*.bin
     python3 SCRIPTS/build_lexicon.py all        # both
-    python3 SCRIPTS/build_lexicon.py fold USERDICT.json   # fold keyboard user edits back into custom.tsv
+    python3 SCRIPTS/build_lexicon.py fold USERDICT.json   # fold keyboard user edits (words + taught spellings) into custom.tsv
     python3 SCRIPTS/build_lexicon.py lookup WORD          # read lexicon.bin back (sanity check)
 
 Source dictionaries (SCRIPTS/lexicon/, plain text, hand-editable):
@@ -15,23 +15,26 @@ Source dictionaries (SCRIPTS/lexicon/, plain text, hand-editable):
     custom.tsv       hand additions/overrides, never overwritten by `extract`.
                      a line "-<shaw>" deletes that word from the compiled lexicon.
 
-    each line: <shaw> TAB <freq per billion words> TAB <english:freq,english:freq,...>
+    each line: <shaw> TAB <freq> TAB <english:freq,english:freq,...>
+    freq is per billion words, written "gb/us" when the two dialects differ (just "gb" otherwise):
+    british prefers RRP spellings, american prefers GenAm then TrapBath ones (see `extract`).
 
 Compiled outputs (KeyBoard/Resources/, little endian, mmapped by the keyboard):
 
     lexicon.bin   prediction / spelling trie, keyed WITHOUT the leading · or ⸰
         header  16 bytes: "SHLX" u16 version u16 alphabetCount u32 nodeCount u32 reserved
         alphabet          u32 unicode scalar × alphabetCount
-        nodes   12 bytes: u32 firstChild, u8 childCount, u8 symbol, u8 best, u8 flags,
-                          u8 score[plain], u8 score[proper], u8 score[initialism], u8 reserved
+        nodes   16 bytes: u32 firstChild, u8 childCount, u8 symbol, u8 best, u8 flags,
+                          u8 gb[plain, proper, initialism], u8 us[plain, proper, initialism], u16 reserved
                 children of a node are contiguous and sorted by symbol; node 0 is the root.
                 flags bit 0/1/2 = this path is a plain / proper (·) / initialism (⸰) word.
-                best = max score anywhere in this node's subtree (for pruned top-k search).
+                best = max score (either dialect) anywhere in this node's subtree, for pruned top-k search.
 
     translit.bin  english -> shavian, sorted for binary search
         header  16 bytes: "SHTR" u16 version u16 reserved u32 count u32 reserved
         offsets u32 × (count + 1), relative to the start of the blob
-        blob    records "english\\tshaw\\tshaw..." (utf-8), best option first
+        blob    records "english\\tshaw\\tshaw..." (utf-8), best option first for british.
+                if american orders them differently the record continues "\\nshaw\\tshaw..."
 """
 
 import json
@@ -54,15 +57,26 @@ VARIATION_SELECTOR = "︀"
 HYPHEN = "-"
 
 PLAIN, PROPER, INITIALISM = 0, 1, 2
+GB, US = 0, 1
 FLAG_FILES = {PLAIN: "general.tsv", PROPER: "proper.tsv", INITIALISM: "initialisms.tsv"}
 
-LEXICON_VERSION = 1
-TRANSLIT_VERSION = 1
-NODE = struct.Struct("<IBBBBBBBB")
+LEXICON_VERSION = 2
+TRANSLIT_VERSION = 2
+NODE = struct.Struct("<IBBBB3B3BH")
 SCORE_SCALE = 9.0  # u8 score = log2(1 + per-billion) * SCORE_SCALE; "the" lands around 230
 
-# non-RRP pronunciations (GenAm, TrapBath, ...) are valid spellings but rank below the RRP one
+# a pronunciation that isn't the dialect's own (GenAm in british, RRP in american, ...) is still a
+# valid spelling but ranks below the preferred one
 VARIANT_WEIGHT = 0.5
+
+# enwiki counts are lowercased, so they can't tell "may" from "May" or "who" from "WHO", and the
+# dump's leftover markup inflates some words. proper nouns, initialisms and letter names use their
+# own BNC count instead; plain words get the share of the enwiki count BNC says is plain.
+BNC_ONLY_POS = ("NP0", "ZZ0")
+WIKI_MARKUP = {"amp", "lt", "gt", "quot", "ref", "thumb", "cite", "isbn", "align", "style", "class", "span", "br"}
+# a proper noun BNC never saw (barack, beyonce) falls back to this share of its enwiki count,
+# but only when the english spelling has no plain senses to claim it
+PROPER_WIKI_FALLBACK = 0.5
 
 
 def is_shavian_letter(c):
@@ -92,6 +106,27 @@ def score_u8(per_billion):
 
 # MARK: - extract
 
+def variant(r):
+    v = r["var"].lower().replace(" ", "")
+    return v if v in ("rrp", "genam", "trapbath") else "other"  # RRPVar, GenAus, SSB
+
+
+def preferred(senses, dialect):
+    """the senses that are this dialect's own pronunciation, decided per part of speech"""
+    by_pos = defaultdict(list)
+    for r in senses:
+        by_pos[r["pos"]].append(r)
+    out = []
+    for group in by_pos.values():
+        order = ("genam", "trapbath", "rrp") if dialect == US else ("rrp",)
+        out += next(([r for r in group if variant(r) == v] for v in order if any(variant(r) == v for r in group)), group)
+    return out
+
+
+def bnc_only(r):
+    return r["pos"].startswith(BNC_ONLY_POS) or r["Shaw"].startswith(INITIALISM_DOT)
+
+
 def extract():
     readlex = json.loads(READLEX.read_text())
     senses = [r for group in readlex.values() for r in group]
@@ -103,37 +138,57 @@ def extract():
             word, count = line.rsplit(" ", 1)
             wiki[word] = int(count)
             wiki_total += int(count)
-    bnc_total = sum(r["freq"] for r in senses)
+    # BNC counts are copied onto every variant of a sense, so only count the RRP ones
+    bnc_total = sum(r["freq"] for r in senses if variant(r) == "rrp")
+
+    def per_billion(count, total):
+        return count / total * 1e9
 
     by_latn = defaultdict(list)
     for r in senses:
         by_latn[r["Latn"]].append(r)
 
-    # (category, shaw) -> {english: per-billion}
-    entries = defaultdict(lambda: defaultdict(float))
+    # (category, shaw) -> {english: [gb per-billion, us per-billion]}
+    entries = defaultdict(lambda: defaultdict(lambda: [0.0, 0.0]))
     skipped = 0
     for latn, rs in by_latn.items():
-        # how common is this english spelling: mean of the two corpora, per billion words
-        bnc_pb = sum(r["freq"] for r in rs if r["var"].lower().startswith("rrp")) / bnc_total * 1e9
-        wiki_pb = wiki.get(latn, 0) / wiki_total * 1e9
-        latn_pb = (bnc_pb + wiki_pb) / 2
+        wiki_pb = 0 if latn in WIKI_MARKUP else per_billion(wiki.get(latn, 0), wiki_total)
+        rrp = [r for r in rs if variant(r) == "rrp"] or rs
+        bnc_plain = sum(r["freq"] for r in rrp if not bnc_only(r))
+        bnc_other = sum(r["freq"] for r in rrp if bnc_only(r))
+        has_plain = any(not bnc_only(r) for r in rs)
 
-        # share it between senses by their BNC counts (+1 so unseen senses still get a little)
-        rrp = [r for r in rs if r["var"].lower().startswith("rrp")] or rs
-        weight_total = sum(r["freq"] + 1 for r in rrp)
+        # plain senses share one number: the mean of BNC and the plain part of enwiki
+        plain_fraction = bnc_plain / (bnc_plain + bnc_other) if bnc_plain + bnc_other else 1.0
+        bnc_plain_pb = per_billion(bnc_plain, bnc_total)
+        plain_pb = (bnc_plain_pb + wiki_pb * plain_fraction) / 2 if latn not in WIKI_MARKUP else bnc_plain_pb
 
-        for r in rs:
-            shaw = normalize(r["Shaw"])
-            if r["pos"].startswith("NP0") and not shaw.startswith((NAMING_DOT, INITIALISM_DOT)):
-                shaw = NAMING_DOT + shaw
-            category, key = split_prefix(shaw)
-            if not typeable(key):
-                skipped += 1
-                continue
-            share = latn_pb * (r["freq"] + 1) / weight_total
-            if r not in rrp:
-                share *= VARIANT_WEIGHT
-            entries[(category, shaw)][latn] += share
+        for dialect in (GB, US):
+            own = preferred(rs, dialect)
+            own_ids = {id(r) for r in own}
+            # split the plain number between plain senses by BNC count (+1 so unseen senses get a little)
+            plain_weight = sum(r["freq"] + 1 for r in own if not bnc_only(r))
+            other_zero = [r for r in own if bnc_only(r) and r["freq"] == 0]
+
+            for r in rs:
+                shaw = normalize(r["Shaw"])
+                if r["pos"].startswith("NP0") and not shaw.startswith((NAMING_DOT, INITIALISM_DOT)):
+                    shaw = NAMING_DOT + shaw
+                category, key = split_prefix(shaw)
+                if not typeable(key):
+                    skipped += dialect == GB
+                    continue
+                if not bnc_only(r):
+                    share = plain_pb * (r["freq"] + 1) / plain_weight if plain_weight else 0
+                elif r["freq"]:
+                    share = per_billion(r["freq"], bnc_total)
+                elif not has_plain and other_zero:
+                    share = wiki_pb * PROPER_WIKI_FALLBACK / len(other_zero)
+                else:
+                    share = 0
+                if id(r) not in own_ids:
+                    share *= VARIANT_WEIGHT
+                entries[(category, shaw)][latn][dialect] += share
 
     LEXICON_DIR.mkdir(parents=True, exist_ok=True)
     for category, filename in FLAG_FILES.items():
@@ -141,14 +196,14 @@ def extract():
         for (cat, shaw), english in entries.items():
             if cat != category:
                 continue
-            total = sum(english.values())
-            eng = ",".join(f"{w}:{fmt(pb)}" for w, pb in sorted(english.items(), key=lambda kv: -kv[1]))
+            total = [sum(pb[d] for pb in english.values()) for d in (GB, US)]
+            eng = ",".join(f"{w}:{fmt_pair(pb)}" for w, pb in sorted(english.items(), key=lambda kv: -kv[1][GB]))
             rows.append((total, shaw, eng))
-        rows.sort(key=lambda r: (-r[0], r[1]))
+        rows.sort(key=lambda r: (-r[0][GB], r[1]))
         with (LEXICON_DIR / filename).open("w") as f:
             f.write("# shaw\tfreq_per_billion\tenglish:freq_per_billion,...  (generated by build_lexicon.py extract)\n")
             for total, shaw, eng in rows:
-                f.write(f"{shaw}\t{fmt(total)}\t{eng}\n")
+                f.write(f"{shaw}\t{fmt_pair(total)}\t{eng}\n")
         print(f"{filename}: {len(rows)} words")
 
     custom = LEXICON_DIR / "custom.tsv"
@@ -161,10 +216,21 @@ def fmt(x):
     return f"{x:.4g}" if x < 1000 else str(round(x))
 
 
+def fmt_pair(pb):
+    gb, us = fmt(pb[GB]), fmt(pb[US])
+    return gb if gb == us else f"{gb}/{us}"
+
+
+def parse_pair(text):
+    """"12/34" -> (12.0, 34.0), "12" -> (12.0, 12.0)"""
+    gb, _, us = text.partition("/")
+    return float(gb), float(us or gb)
+
+
 # MARK: - compile
 
 def read_tsvs():
-    """-> {shaw: (per_billion, {english: per_billion})}, after custom.tsv is applied"""
+    """-> {shaw: ((gb, us), {english: (gb, us)})} per billion, after custom.tsv is applied"""
     words = {}
     for filename in [*FLAG_FILES.values(), "custom.tsv"]:
         path = LEXICON_DIR / filename
@@ -178,12 +244,12 @@ def read_tsvs():
                 continue
             parts = line.split("\t")
             shaw = normalize(parts[0].strip())
-            pb = float(parts[1]) if len(parts) > 1 and parts[1].strip() else 0.0
+            pb = parse_pair(parts[1].strip()) if len(parts) > 1 and parts[1].strip() else (0.0, 0.0)
             english = {}
             if len(parts) > 2 and parts[2].strip():
                 for item in parts[2].split(","):
                     w, _, f = item.rpartition(":")
-                    english[w] = float(f)
+                    english[w] = parse_pair(f)
             category, key = split_prefix(shaw)
             if not typeable(key):
                 raise SystemExit(f"{filename}:{n}: can't type {shaw!r} on the keyboard")
@@ -199,15 +265,16 @@ def compile_lexicon(words):
         node = root
         for c in key:
             node = node.setdefault(c, {})
-        scores = node.setdefault(None, [0, 0, 0])
-        scores[category] = max(scores[category], score_u8(pb))
+        scores = node.setdefault(None, [[0, 0, 0], [0, 0, 0]])
+        for d in (GB, US):
+            scores[d][category] = max(scores[d][category], score_u8(pb[d]))
 
     alphabet = sorted({c for shaw in words for c in split_prefix(shaw)[1]})
     symbol_index = {c: i for i, c in enumerate(alphabet)}
     assert len(alphabet) < 255
 
     def best(node):
-        b = max(node.get(None, [0]))
+        b = max(max(s) for s in node.get(None, [[0]]))
         for c, child in node.items():
             if c is not None:
                 b = max(b, best(child))
@@ -235,9 +302,9 @@ def compile_lexicon(words):
     out += struct.pack("<4sHHII", b"SHLX", LEXICON_VERSION, len(alphabet), len(order), 0)
     out += b"".join(struct.pack("<I", ord(c)) for c in alphabet)
     for idx, (symbol, node) in enumerate(order):
-        scores = node.get(None, [0, 0, 0])
-        flags = sum(1 << k for k in range(3) if scores[k] > 0)
-        out += NODE.pack(first_child[idx], len(children(node)), symbol, node["best"], flags, *scores, 0)
+        gb, us = node.get(None, [[0, 0, 0], [0, 0, 0]])
+        flags = sum(1 << k for k in range(3) if gb[k] or us[k])
+        out += NODE.pack(first_child[idx], len(children(node)), symbol, node["best"], flags, *gb, *us, 0)
 
     RESOURCES.mkdir(parents=True, exist_ok=True)
     (RESOURCES / "lexicon.bin").write_bytes(out)
@@ -245,15 +312,19 @@ def compile_lexicon(words):
 
 
 def compile_translit(words):
-    options = defaultdict(dict)  # english -> {shaw: per_billion}
+    options = defaultdict(dict)  # english -> {shaw: (gb, us)}
     for shaw, (_, english) in words.items():
         for w, pb in english.items():
-            options[w][shaw] = max(options[w].get(shaw, 0), pb)
+            old = options[w].get(shaw, (0, 0))
+            options[w][shaw] = (max(old[GB], pb[GB]), max(old[US], pb[US]))
 
     records = []
     for w in sorted(options, key=lambda s: s.encode()):
-        ranked = sorted(options[w].items(), key=lambda kv: (-kv[1], kv[0]))
-        records.append("\t".join([w] + [s for s, _ in ranked]).encode())
+        gb, us = ([s for s, _ in sorted(options[w].items(), key=lambda kv: (-kv[1][d], kv[0]))] for d in (GB, US))
+        rec = "\t".join([w] + gb)
+        if us != gb:
+            rec += "\n" + "\t".join(us)
+        records.append(rec.encode())
 
     offsets, blob = [], bytearray()
     for rec in records:
@@ -277,16 +348,32 @@ def compile_all():
 # MARK: - fold user edits back into custom.tsv
 
 def fold(userdict_path):
-    """the keyboard's userdict.json: {"version": 1, "added": {shaw: per_billion}, "removed": [shaw]}"""
+    """the keyboard's userdict.json: {"added": {shaw: per_billion}, "removed": [shaw],
+    "transliterations": {english: [shaw, ...]}}"""
     data = json.loads(Path(userdict_path).read_text())
     custom = LEXICON_DIR / "custom.tsv"
     lines = custom.read_text().splitlines() if custom.exists() else []
     existing = {l.split("\t")[0].lstrip("-") for l in lines if l and not l.startswith("#")}
+
+    taught = defaultdict(list)  # shaw -> english words the user taught it for
+    for english, spellings in data.get("transliterations", {}).items():
+        for shaw in spellings:
+            taught[shaw].append(english)
+
+    # a custom.tsv line replaces the whole entry, so a word that's already bundled keeps its
+    # english spellings and frequency, and just gains the ones the user taught
+    bundled = read_tsvs()
     added = removed = 0
     for shaw, pb in data.get("added", {}).items():
-        if shaw not in existing:
-            lines.append(f"{shaw}\t{fmt(float(pb))}\t")
-            added += 1
+        if shaw in existing:
+            continue
+        freq, english = bundled.get(shaw, ((float(pb), float(pb)), {}))
+        english = dict(english)
+        for w in taught[shaw]:
+            english.setdefault(w, (float(pb), float(pb)))
+        columns = ",".join(f"{w}:{fmt_pair(f)}" for w, f in english.items())
+        lines.append(f"{shaw}\t{fmt_pair(freq)}\t{columns}")
+        added += 1
     for shaw in data.get("removed", []):
         if shaw not in existing:
             lines.append(f"-{shaw}")
@@ -318,7 +405,11 @@ def lookup(word):
             return
     _, count, _, best, flags, *scores, _ = node(i)
     names = ["plain", "proper ·", "initialism ⸰"]
-    print(f"{word}: " + (", ".join(f"{names[k]} score {scores[k]}" for k in range(3) if flags & (1 << k)) or "prefix only")
+
+    def show(k):
+        gb, us = scores[k], scores[3 + k]
+        return f"{names[k]} score {gb}" + (f" (american {us})" if us != gb else "")
+    print(f"{word}: " + (", ".join(show(k) for k in range(3) if flags & (1 << k)) or "prefix only")
           + f"; best below {best}, {count} children")
 
 

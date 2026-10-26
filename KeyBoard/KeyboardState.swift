@@ -54,17 +54,27 @@ final class KeyboardState {
     @ObservationIgnored private var proofedWord: String? = nil  // the word `proof` belongs to
     @ObservationIgnored private var proofTask: Task<Void, Never>? = nil
 
-    // dictionary: bundled lexicon (mmapped) + the user's adds/deletes
-    @ObservationIgnored private let lexicon = Lexicon.bundled()
+    // dictionary: bundled lexicon + transliteration table (both mmapped) + the user's edits
+    @ObservationIgnored private var dialect = SharedSettings.dialect
+    @ObservationIgnored private var lexicon: Lexicon?
+    @ObservationIgnored private var transliterator: Transliterator?
     @ObservationIgnored private let userDictionary = UserDictionaryStore()
     @ObservationIgnored private var proofer: Proofer
+    @ObservationIgnored private var transliteration: Transliteration
 
     // backspace right after an autocorrect puts the typed word back (and space won't redo it)
     @ObservationIgnored private var lastAutocorrect: (original: String, replacement: String)? = nil
     @ObservationIgnored private var rejectedAutocorrect: String? = nil
 
-    var autoTranslate: Bool = false
+    // auto-transliterate stays on until turned off. kept in the keyboard's own defaults so it
+    // works without Full Access
+    var autoTranslate: Bool = UserDefaults.standard.bool(forKey: KeyboardState.autoTranslateKey) {
+        didSet { UserDefaults.standard.set(autoTranslate, forKey: Self.autoTranslateKey) }
+    }
+    nonisolated private static let autoTranslateKey = "auto_transliterate"
     var transliterations: [String] = []
+    // english word being taught a spelling: QWERTY "+" switches to Shavian to type it
+    var teaching: String? = nil
 
     var holdMenu: HoldMenu? = nil
     // item frames reported by the overlay, same coordinate space as the anchor
@@ -79,12 +89,33 @@ final class KeyboardState {
 
     init(proxy: UITextDocumentProxy) {
         self.proxy = proxy
+        let lexicon = Lexicon.bundled(dialect: dialect)
+        let transliterator = Transliterator.bundled(dialect: dialect)
+        self.lexicon = lexicon
+        self.transliterator = transliterator
         self.proofer = Proofer(vocabulary: Vocabulary(lexicon: lexicon, user: userDictionary.dictionary))
+        self.transliteration = Transliteration(bundled: transliterator, user: userDictionary.dictionary)
     }
 
     // read fresh every time, the app can flip these while the keyboard process is alive
     var proofing: Bool { SharedSettings.bool(SharedSettings.Key.proofing) }
-    var transliteration: Bool { SharedSettings.bool(SharedSettings.Key.transliteration) }
+    var transliterationOn: Bool { SharedSettings.bool(SharedSettings.Key.transliteration) }
+
+    // the app may have changed the dialect since the keyboard was last shown
+    func reloadSettings() {
+        let dialect = SharedSettings.dialect
+        guard dialect != self.dialect else { return }
+        self.dialect = dialect
+        lexicon = lexicon?.with(dialect: dialect)
+        transliterator = transliterator?.with(dialect: dialect)
+        rebuildDictionaries()
+    }
+
+    private func rebuildDictionaries() {
+        proofer = Proofer(vocabulary: Vocabulary(lexicon: lexicon, user: userDictionary.dictionary))
+        transliteration = Transliteration(bundled: transliterator, user: userDictionary.dictionary)
+        proofedWord = nil
+    }
 
     // MARK: - Key actions
 
@@ -97,6 +128,7 @@ final class KeyboardState {
             proxy.deleteBackward()
             insertText(altKey)
         } else {
+            transliterateBeforeBoundary(key)
             insertText(key)
         }
         if shift == .once {
@@ -157,6 +189,7 @@ final class KeyboardState {
     // insert a character picked from a hold menu (no double tap pairing afterwards)
     func insertPicked(_ text: String) {
         lastAutocorrect = nil
+        transliterateBeforeBoundary(text)
         insertText(text)
         if shift == .once {
             shift = .off
@@ -167,7 +200,12 @@ final class KeyboardState {
     }
 
     func spaceTapped() {
-        let autotranslateActive = transliteration && autoTranslate && !transliterations.isEmpty
+        if teaching != nil && ShavianText.isProofable(currentWord) {
+            finishTeaching()
+            Haptics.play(.light)
+            return
+        }
+        let autotranslateActive = autoTranslateActive
         // only if the proof is for what's actually typed (it's computed in the background)
         let word = currentWord
         let autocorrection = proofing && proofedWord == word && word != rejectedAutocorrect ? proof.autocorrect : nil
@@ -189,7 +227,9 @@ final class KeyboardState {
         // Swipe right = Enter, Swipe left = Tab
         // threshold needs works
         guard abs(translation.width) > 50 else { return }
-        insertText(translation.width > 0 ? "\n" : "\t")
+        let text = translation.width > 0 ? "\n" : "\t"
+        transliterateBeforeBoundary(text)
+        insertText(text)
         Haptics.play(.light)
         updateSuggestions()
     }
@@ -312,11 +352,69 @@ final class KeyboardState {
         resetShiftOutsideQwerty()
     }
 
-    // shift is manual only (no auto caps), and never carries over from qwerty
+    // shift is manual only (no auto caps), and never carries over from qwerty.
+    // going back to qwerty by hand also abandons teaching a spelling
     private func resetShiftOutsideQwerty() {
         if currentMode != .qwerty {
             shift = .off
+        } else {
+            teaching = nil
         }
+    }
+
+    // MARK: - Transliteration
+
+    private var autoTranslateActive: Bool {
+        currentMode == .qwerty && transliterationOn && autoTranslate && !transliterations.isEmpty
+    }
+
+    // with auto-transliterate on, punctuation or return ends the word just like space does
+    private func transliterateBeforeBoundary(_ text: String) {
+        guard autoTranslateActive, let c = text.first,
+              c == "\n" || c == "\t" || (Self.isWordBoundaryPunctuation(c) && c != "'" && c != "-") else { return }
+        replaceCurrentWord(with: transliterations[0], addSpace: false)
+    }
+
+    // "+" on the QWERTY bar: the english word isn't known, so swap it for its Shavian spelling,
+    // typed on the Shavian layout. space (or ✓) saves it, × puts the english back.
+    func startTeaching() {
+        let english = currentWord
+        guard !english.isEmpty else { return }
+        for _ in 0..<english.count {
+            proxy.deleteBackward()
+        }
+        teaching = english
+        setMode(.shavian1)
+        Haptics.play(.medium)
+        updateSuggestions()
+    }
+
+    func finishTeaching() {
+        guard let english = teaching else { return }
+        let shavian = ShavianText.normalize(currentWord)
+        guard ShavianText.isProofable(shavian) else { return }
+        editDictionary { $0.teach(english, as: shavian) }
+        replaceCurrentWord(with: shavian, addSpace: true)
+        teaching = nil
+        setMode(.qwerty)
+    }
+
+    func cancelTeaching() {
+        guard let english = teaching else { return }
+        for _ in 0..<currentWord.count {
+            proxy.deleteBackward()
+        }
+        insertText(english)
+        teaching = nil
+        setMode(.qwerty)
+        updateSuggestions()
+    }
+
+    // a capital letter only means something mid-sentence
+    private var atSentenceStart: Bool {
+        let before = (proxy.documentContextBeforeInput ?? "").dropLast(currentWord.count)
+        guard let last = before.last(where: { !$0.isWhitespace && !"\"'«“‘(".contains($0) }) else { return true }
+        return ".!?\n".contains(last) || before.last == "\n"
     }
 
 
@@ -365,10 +463,9 @@ final class KeyboardState {
 
     private func editDictionary(_ change: (inout UserDictionary) -> Void) {
         userDictionary.update(change)
-        proofer = Proofer(vocabulary: Vocabulary(lexicon: lexicon, user: userDictionary.dictionary))
+        rebuildDictionaries()
         // re-proof the current word against the new dictionary, but keep the button where the user put it
         let button = dictButtonState
-        proofedWord = nil
         updatePredictions(keepDictButton: button)
     }
 
@@ -415,26 +512,16 @@ final class KeyboardState {
     }
 
     private func updateTransliterations() {
-        guard transliteration else { return }
-        transliterations = currentWord.isEmpty ? [] : transliterate(word: currentWord)
+        guard transliterationOn, currentMode == .qwerty, !currentWord.isEmpty else {
+            transliterations = []
+            return
+        }
+        // a binary search over the mmapped table, cheap enough for the main thread
+        transliterations = transliteration.options(for: currentWord, sentenceStart: atSentenceStart)
     }
 
     private func insertText(_ text: String) {
         proxy.insertText(text)
-    }
-
-    // MARK: - Placeholders (P6 replaces this)
-
-    private func transliterate(word: String) -> [String] {
-        // --- THIS IS A PLACEHOLDER ---
-        switch word.lowercased() {
-        case "hello":   return ["𐑣𐑧𐑤𐑴"]
-        case "world":   return ["𐑢𐑻𐑤𐑛", "𐑢𐑻𐑤𐑛"]
-        case "shavian": return ["·𐑖𐑱𐑝𐑾𐑯", "𐑖𐑱𐑝𐑾𐑯"]
-        case "elijah":  return ["·𐑦𐑤𐑲𐑡𐑩"]
-        case "nailea":  return ["·𐑯𐑲𐑤𐑱𐑩"]
-        default:        return []
-        }
     }
 }
 

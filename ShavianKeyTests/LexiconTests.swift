@@ -73,6 +73,24 @@ enum Fixtures {
         #expect(costs.distance(e("𐑣𐑤𐑧𐑴"), e("𐑣𐑧𐑤𐑴")) == 4)
         #expect(costs.distance(e("𐑣𐑧𐑤"), e("𐑣𐑧𐑤𐑴")) == 4)
     }
+
+    @Test func dialectReordersVariants() {
+        let gb = lexicon, us = lexicon.with(dialect: .american)
+        #expect(gb.score(of: "𐑭𐑓𐑑𐑼")! > gb.score(of: "𐑨𐑓𐑑𐑼")!)    // after
+        #expect(us.score(of: "𐑨𐑓𐑑𐑼")! > us.score(of: "𐑭𐑓𐑑𐑼")!)
+        #expect(us.score(of: "𐑢𐑳𐑟")! > us.score(of: "𐑢𐑪𐑟")!)      // was
+        #expect(gb.score(of: "𐑞")! == us.score(of: "𐑞")!)          // most words don't change
+        #expect(us.score(of: "𐑕𐑒𐑧𐑡𐑵𐑤")! > us.score(of: "𐑖𐑧𐑡𐑵𐑤")!)  // schedule
+        #expect(gb.score(of: "𐑖𐑧𐑡𐑵𐑤")! > gb.score(of: "𐑕𐑒𐑧𐑡𐑵𐑤")!)
+    }
+
+    @Test func noisyFrequenciesAreTamed() {
+        // proper nouns and initialisms don't borrow enwiki's lowercase counts any more
+        #expect(lexicon.score(of: "⸰𐑢𐑣𐑹")! < lexicon.score(of: "𐑣𐑵")! - 50)   // WHO vs who
+        #expect(lexicon.score(of: "·𐑛𐑩")! < lexicon.score(of: "·𐑤𐑳𐑯𐑛𐑩𐑯")!)    // de vs London
+        // wiki markup (&amp;) doesn't make "amp" a top word
+        #expect(lexicon.score(of: "𐑨𐑥𐑐")! < 130)
+    }
 }
 
 @Suite struct TransliteratorTests {
@@ -85,6 +103,50 @@ enum Fixtures {
         #expect(t.options(for: "london").contains("·𐑤𐑳𐑯𐑛𐑩𐑯"))
         #expect(t.options(for: "zzzzqx").isEmpty)
         #expect(t.options(for: "").isEmpty)
+    }
+
+    @Test func dialectOrder() {
+        #expect(t.options(for: "after").first == "𐑭𐑓𐑑𐑼")
+        #expect(t.with(dialect: .american).options(for: "after").first == "𐑨𐑓𐑑𐑼")
+        #expect(Set(t.with(dialect: .american).options(for: "after")) == Set(t.options(for: "after")))
+        #expect(t.with(dialect: .american).options(for: "the") == ["𐑞"])
+    }
+}
+
+@Suite struct TransliterationTests {
+    let plain = Transliteration(bundled: Fixtures.transliterator, user: UserDictionary())
+
+    @Test func caseChoosesTheReading() {
+        // mid-sentence capital: the town; lowercase: the tub; sentence start: most common
+        #expect(plain.options(for: "Bath", sentenceStart: false).first == "·𐑚𐑭𐑔")
+        #expect(plain.options(for: "bath", sentenceStart: false).first == "𐑚𐑭𐑔")
+        #expect(plain.options(for: "Bath", sentenceStart: true).first == "𐑚𐑭𐑔")
+        #expect(plain.options(for: "WHO", sentenceStart: true).first == "⸰𐑢𐑣𐑹")
+        #expect(plain.options(for: "who", sentenceStart: false).first == "𐑣𐑵")
+    }
+
+    @Test func possessivesAndHyphens() {
+        #expect(plain.options(for: "John's", sentenceStart: false).first == "·𐑡𐑪𐑯𐑟")
+        #expect(Transliteration.possessive(after: "𐑒𐑨𐑑") == "𐑕")
+        #expect(Transliteration.possessive(after: "𐑣𐑹𐑕") == "𐑩𐑟")
+        #expect(plain.options(for: "well-known", sentenceStart: false).first?.contains("-") == true)
+    }
+
+    @Test func taughtSpellingsComeFirst() {
+        var d = UserDictionary()
+        d.teach("Koteczek", as: "·𐑒𐑴𐑑𐑧𐑗𐑧𐑒")
+        d.teach("hello", as: "𐑣𐑩𐑤𐑴")
+        let t = Transliteration(bundled: Fixtures.transliterator, user: d)
+        #expect(t.options(for: "koteczek", sentenceStart: false) == ["·𐑒𐑴𐑑𐑧𐑗𐑧𐑒"])
+        #expect(t.options(for: "hello", sentenceStart: false).prefix(2) == ["𐑣𐑩𐑤𐑴", "𐑣𐑧𐑤𐑴"])
+        #expect(d.added["𐑣𐑩𐑤𐑴"] != nil)  // taught spellings are words too
+
+        d.remove("𐑣𐑩𐑤𐑴")
+        d.remove("𐑣𐑧𐑤𐑴")  // deleted words aren't offered
+        let after = Transliteration(bundled: Fixtures.transliterator, user: d)
+        #expect(!after.options(for: "hello", sentenceStart: false).contains("𐑣𐑩𐑤𐑴"))
+        #expect(!after.options(for: "hello", sentenceStart: false).contains("𐑣𐑧𐑤𐑴"))
+        #expect(d.transliterations["hello"] == nil)
     }
 }
 
@@ -104,6 +166,14 @@ enum Fixtures {
 
         d.add("𐑣𐑧𐑤𐑴")  // re-adding a deleted word brings it back
         #expect(Vocabulary(lexicon: Fixtures.lexicon, user: d).contains("𐑣𐑧𐑤𐑴"))
+    }
+
+    @Test func readsOlderFiles() throws {
+        let old = #"{"version":1,"added":{"𐑕𐑑𐑳𐑓":10000},"removed":["𐑣𐑧𐑤𐑴"]}"#
+        let d = try JSONDecoder().decode(UserDictionary.self, from: Data(old.utf8))
+        #expect(d.added["𐑕𐑑𐑳𐑓"] == 10000)
+        #expect(d.removed == ["𐑣𐑧𐑤𐑴"])
+        #expect(d.transliterations.isEmpty)
     }
 
     @MainActor @Test func storeFallsBackToNextLocation() throws {

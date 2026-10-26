@@ -82,18 +82,19 @@ final class Lexicon: Sendable {
         }
     }
 
-    static let version: UInt16 = 1
+    static let version: UInt16 = 2
     private static let headerSize = 16
-    private static let nodeSize = 12
+    private static let nodeSize = 16
     private static let unknownSymbol: UInt8 = 0xFE  // typed character the lexicon has never seen
 
     private let data: Data
+    let dialect: Dialect
     private let nodeBase: Int
     let nodeCount: Int
     let symbols: [Unicode.Scalar]
     private let symbolIndex: [UInt32: UInt8]
 
-    init(data: Data) throws {
+    init(data: Data, dialect: Dialect = .british) throws {
         guard data.count >= Self.headerSize,
               data.prefix(4).elementsEqual("SHLX".utf8) else { throw LoadError.badHeader }
 
@@ -115,20 +116,26 @@ final class Lexicon: Sendable {
         guard symbols.count == alphabetCount else { throw LoadError.badHeader }
 
         self.data = data
+        self.dialect = dialect
         self.nodeBase = nodeBase
         self.nodeCount = nodeCount
         self.symbols = symbols
         self.symbolIndex = Dictionary(uniqueKeysWithValues: symbols.enumerated().map { ($1.value, UInt8($0)) })
     }
 
-    convenience init(contentsOf url: URL) throws {
-        try self.init(data: Data(contentsOf: url, options: .alwaysMapped))
+    convenience init(contentsOf url: URL, dialect: Dialect = .british) throws {
+        try self.init(data: Data(contentsOf: url, options: .alwaysMapped), dialect: dialect)
     }
 
     // the copy inside the keyboard extension bundle
-    static func bundled() -> Lexicon? {
+    static func bundled(dialect: Dialect = .british) -> Lexicon? {
         guard let url = Bundle.main.url(forResource: "lexicon", withExtension: "bin") else { return nil }
-        return try? Lexicon(contentsOf: url)
+        return try? Lexicon(contentsOf: url, dialect: dialect)
+    }
+
+    // same mapped bytes, other dialect's scores
+    func with(dialect: Dialect) -> Lexicon {
+        dialect == self.dialect ? self : try! Lexicon(data: data, dialect: dialect)
     }
 
     // MARK: - Lookup
@@ -270,6 +277,7 @@ final class Lexicon: Sendable {
         let raw: UnsafeRawBufferPointer
         let base: Int
         let count: Int
+        let scoreOffset: Int  // gb scores at +8, us at +11
 
         subscript(i: Int) -> Node {
             let o = base + i * Lexicon.nodeSize
@@ -278,7 +286,7 @@ final class Lexicon: Sendable {
                         symbol: raw[o + 5],
                         best: Int(raw[o + 6]),
                         flags: raw[o + 7],
-                        scores: (raw[o + 8], raw[o + 9], raw[o + 10]))
+                        scores: (raw[o + scoreOffset], raw[o + scoreOffset + 1], raw[o + scoreOffset + 2]))
         }
 
         // node at the end of this symbol path, if the path exists
@@ -296,7 +304,7 @@ final class Lexicon: Sendable {
     }
 
     private func withNodes<R>(_ body: (Nodes) -> R) -> R {
-        data.withUnsafeBytes { body(Nodes(raw: $0, base: nodeBase, count: nodeCount)) }
+        data.withUnsafeBytes { body(Nodes(raw: $0, base: nodeBase, count: nodeCount, scoreOffset: dialect == .american ? 11 : 8)) }
     }
 }
 

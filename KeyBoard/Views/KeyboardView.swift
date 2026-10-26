@@ -53,6 +53,8 @@ struct KeyboardView: View {
                 if transliteration {
                     TransliterationBar(state: state)
                 }
+            } else if let english = state.teaching {
+                TeachBar(state: state, english: english)
             } else if proofing {
                 PredictionBar(state: state)
             }
