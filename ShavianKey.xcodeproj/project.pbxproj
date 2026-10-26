@@ -54,6 +54,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Assets.xcassets,
+				SharedSettings.swift,
 			);
 			target = D48B5D3E2EA8DA060096B75D /* KeyBoard */;
 		};

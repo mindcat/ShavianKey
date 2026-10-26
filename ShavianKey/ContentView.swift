@@ -7,14 +7,11 @@
 
 import SwiftUI
 
-private let appGroupID = "group.com.koteczek.ShavianKey"
-private let sharedDefaults = UserDefaults(suiteName: appGroupID)!
-
 struct ContentView: View {
     @State private var test: String = ""
-    @AppStorage("proofing", store: sharedDefaults) var proofing: Bool = true
-    @AppStorage("transliteration", store: sharedDefaults) var transliteration: Bool = true
-    @AppStorage("left_delete", store: sharedDefaults) var left_delete: Bool = true
+    @AppStorage(SharedSettings.Key.proofing, store: SharedSettings.defaults) var proofing: Bool = true
+    @AppStorage(SharedSettings.Key.transliteration, store: SharedSettings.defaults) var transliteration: Bool = true
+    @AppStorage(SharedSettings.Key.leftDelete, store: SharedSettings.defaults) var left_delete: Bool = true
     
     @State private var displayLanguage: DisplayLanguage = .shavian
     
