@@ -19,7 +19,7 @@ struct PredictionBar: View {
             verticalDivider
 
             // Center suggestion (word1 - autocorrect)
-            predictionButton(for: 0, highlighted: state.predictionFlags.first ?? false)
+            predictionButton(for: 0, highlighted: state.proof.autocorrect != nil)
 
             verticalDivider
 
@@ -38,13 +38,15 @@ struct PredictionBar: View {
 
     @ViewBuilder
     private func predictionButton(for index: Int, highlighted: Bool = false) -> some View {
-        let text = (state.predictions.count > index) ? state.predictions[index] : ""
+        let slot = state.proof.slots[index]
 
         Button(action: {
-            guard !text.isEmpty else { return }
-            state.replaceCurrentWord(with: text, addSpace: true)
+            guard !slot.text.isEmpty else { return }
+            state.replaceCurrentWord(with: slot.text, addSpace: true)
         }) {
-            Text(text)
+            Text(slot.label)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .font(.system(size: 16))
                 .foregroundColor(highlighted ? (colorScheme == .dark ? .black : .white) : (colorScheme == .dark ? .white : .black))
                 .padding(.horizontal, 12)
@@ -55,7 +57,7 @@ struct PredictionBar: View {
                 )
         }
         .buttonStyle(.plain)
-        .disabled(text.isEmpty)
+        .disabled(slot.text.isEmpty)
     }
 
     private var dictionaryButton: some View {
@@ -66,8 +68,8 @@ struct PredictionBar: View {
                 .frame(maxHeight: .infinity)
         }
         .buttonStyle(.plain)
-        // Disable if no word is typed
-        .disabled(state.currentWord.isEmpty)
+        // Disable if no (shavian) word is typed
+        .disabled(!ShavianText.isProofable(state.currentWord))
     }
 
     private var dictButtonImageName: String {

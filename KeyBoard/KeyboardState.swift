@@ -49,9 +49,19 @@ final class KeyboardState {
 
     // Prediction State
     var currentWord: String = ""
-    var predictions: [String] = []
-    var predictionFlags: [Bool] = [false, false]  // [highlight center (autocorrect), word exists]
+    var proof: ProofResult = .empty
     var dictButtonState: DictButtonState = .plus
+    @ObservationIgnored private var proofedWord: String? = nil  // the word `proof` belongs to
+    @ObservationIgnored private var proofTask: Task<Void, Never>? = nil
+
+    // dictionary: bundled lexicon (mmapped) + the user's adds/deletes
+    @ObservationIgnored private let lexicon = Lexicon.bundled()
+    @ObservationIgnored private let userDictionary = UserDictionaryStore()
+    @ObservationIgnored private var proofer: Proofer
+
+    // backspace right after an autocorrect puts the typed word back (and space won't redo it)
+    @ObservationIgnored private var lastAutocorrect: (original: String, replacement: String)? = nil
+    @ObservationIgnored private var rejectedAutocorrect: String? = nil
 
     var autoTranslate: Bool = false
     var transliterations: [String] = []
@@ -69,6 +79,7 @@ final class KeyboardState {
 
     init(proxy: UITextDocumentProxy) {
         self.proxy = proxy
+        self.proofer = Proofer(vocabulary: Vocabulary(lexicon: lexicon, user: userDictionary.dictionary))
     }
 
     // read fresh every time, the app can flip these while the keyboard process is alive
@@ -91,6 +102,7 @@ final class KeyboardState {
         if shift == .once {
             shift = .off
         }
+        lastAutocorrect = nil
         Haptics.play(.light)
         updateSuggestions()
         lastTapTime = now
@@ -144,6 +156,7 @@ final class KeyboardState {
 
     // insert a character picked from a hold menu (no double tap pairing afterwards)
     func insertPicked(_ text: String) {
+        lastAutocorrect = nil
         insertText(text)
         if shift == .once {
             shift = .off
@@ -155,12 +168,15 @@ final class KeyboardState {
 
     func spaceTapped() {
         let autotranslateActive = transliteration && autoTranslate && !transliterations.isEmpty
-        let autocorrectActive = proofing && (predictionFlags.first ?? false) && !predictions.isEmpty
+        // only if the proof is for what's actually typed (it's computed in the background)
+        let word = currentWord
+        let autocorrection = proofing && proofedWord == word && word != rejectedAutocorrect ? proof.autocorrect : nil
 
         if autotranslateActive {
             replaceCurrentWord(with: transliterations[0], addSpace: true)
-        } else if autocorrectActive {
-            replaceCurrentWord(with: predictions[0], addSpace: true)
+        } else if let autocorrection {
+            replaceCurrentWord(with: autocorrection, addSpace: true)
+            lastAutocorrect = (word, autocorrection)
         } else {
             insertText(" ")
             updateSuggestions()
@@ -179,9 +195,28 @@ final class KeyboardState {
     }
 
     func deleteTapped() {
+        if undoAutocorrect() {
+            Haptics.play(.medium)
+            return
+        }
         proxy.deleteBackward()
         updateSuggestions()
         Haptics.play(.medium)
+    }
+
+    private func undoAutocorrect() -> Bool {
+        defer { lastAutocorrect = nil }
+        guard let last = lastAutocorrect,
+              let before = proxy.documentContextBeforeInput,
+              before.hasSuffix(last.replacement + " ") else { return false }
+
+        for _ in 0..<(last.replacement.count + 1) {
+            proxy.deleteBackward()
+        }
+        insertText(last.original)
+        rejectedAutocorrect = last.original
+        updateSuggestions()
+        return true
     }
 
     func moveCursor(by offset: Int) {
@@ -299,6 +334,7 @@ final class KeyboardState {
     }
 
     func replaceCurrentWord(with replacement: String, addSpace: Bool = true) {
+        lastAutocorrect = nil
         let wordToReplace = getCurrentWord()
         for _ in 0..<wordToReplace.count {
             proxy.deleteBackward()
@@ -308,10 +344,11 @@ final class KeyboardState {
     }
 
     func handleDictButtonTap() {
+        let word = currentWord
         switch dictButtonState {
         case .plus:
             // didn't exist, adding it
-            add_word(word: currentWord)
+            editDictionary { $0.add(word) }
             dictButtonState = .checked
             Haptics.play(.medium)
         case .checked:
@@ -320,10 +357,19 @@ final class KeyboardState {
             Haptics.play(.light)
         case .pendingDelete:
             // confirmed deletion
-            del_word(word: currentWord)
+            editDictionary { $0.remove(word) }
             dictButtonState = .plus
             Haptics.play(.medium)
         }
+    }
+
+    private func editDictionary(_ change: (inout UserDictionary) -> Void) {
+        userDictionary.update(change)
+        proofer = Proofer(vocabulary: Vocabulary(lexicon: lexicon, user: userDictionary.dictionary))
+        // re-proof the current word against the new dictionary, but keep the button where the user put it
+        let button = dictButtonState
+        proofedWord = nil
+        updatePredictions(keepDictButton: button)
     }
 
     // the word the cursor is currently inside/at the end of.
@@ -344,35 +390,28 @@ final class KeyboardState {
         !wordDots.contains(c) && (c.isPunctuation || c.isSymbol)
     }
 
-    @ObservationIgnored private var lastProofedWord: String? = nil
-
-    private func updatePredictions() {
+    private func updatePredictions(keepDictButton: DictButtonState? = nil) {
         guard proofing else { return }
         let word = currentWord
+        if word == proofedWord { return } // No change
 
-        if word == lastProofedWord { return } // No change
-        lastProofedWord = word
-
-        if word.isEmpty {
-            predictions = ["", "", ""]
-            predictionFlags = [false, false]
-            dictButtonState = .plus
+        proofTask?.cancel()
+        guard ShavianText.isProofable(word) else {
+            proof = .empty
+            proofedWord = word
+            dictButtonState = keepDictButton ?? .plus
             return
         }
 
-        let (preds, flags) = proof(word: word)
-
-        var displayPreds = preds
-        while displayPreds.count < 3 {
-            displayPreds.append("")
+        // proofing walks the trie, keep it off the main thread so typing never stutters
+        let proofer = self.proofer
+        proofTask = Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) { proofer.proof(word) }.value
+            guard let self, !Task.isCancelled, self.currentWord == word else { return }
+            self.proof = result
+            self.proofedWord = word
+            self.dictButtonState = keepDictButton ?? (result.wordExists ? .checked : .plus)
         }
-
-        predictions = displayPreds
-        predictionFlags = flags
-
-        // dict button state based on proof() result
-        let wordExists = flags.count > 1 ? flags[1] : false
-        dictButtonState = wordExists ? .checked : .plus
     }
 
     private func updateTransliterations() {
@@ -384,27 +423,7 @@ final class KeyboardState {
         proxy.insertText(text)
     }
 
-    // MARK: - Placeholders (P5/P6 replace these)
-
-    private func proof(word: String) -> ([String], [Bool]) {
-        // --- THIS IS A PLACEHOLDER ---
-        if word == "𐑐" {
-            return (["𐑐𐑰𐑐𐑩𐑤", "𐑐𐑸𐑑", "𐑐𐑱"], [true, false])
-        }
-        if word == "𐑖" {
-            return (["𐑖𐑱", "𐑖𐑷", "𐑖𐑰"], [false, true])
-        }
-
-        return (["", "", "«\(word)»"], [false, false])
-    }
-
-    private func add_word(word: String) {
-        print("Adding to dict: \(word)")
-    }
-
-    private func del_word(word: String) {
-        print("Deleting from dict: \(word)")
-    }
+    // MARK: - Placeholders (P6 replaces this)
 
     private func transliterate(word: String) -> [String] {
         // --- THIS IS A PLACEHOLDER ---

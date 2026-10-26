@@ -1,0 +1,87 @@
+//
+//  UserDictionary.swift
+//  KeyBoard
+//
+//  The user's edits on top of the bundled lexicon: words they added, and bundled words they
+//  deleted. Kept as a small JSON file instead of rewriting lexicon.bin, and the same JSON can be
+//  folded back into the source dictionaries with `build_lexicon.py fold`.
+//
+
+import Foundation
+
+struct UserDictionary: Codable, Equatable, Sendable {
+    // new words start fairly common so they actually show up in predictions (score ~120)
+    static let defaultFrequency: Double = 10_000
+
+    var version = 1
+    var added: [String: Double] = [:]  // word (with its · / ⸰) -> freq per billion
+    var removed: Set<String> = []      // bundled words the user deleted
+
+    mutating func add(_ word: String) {
+        let word = ShavianText.normalize(word)
+        removed.remove(word)
+        if added[word] == nil {
+            added[word] = Self.defaultFrequency
+        }
+    }
+
+    mutating func remove(_ word: String) {
+        let word = ShavianText.normalize(word)
+        added[word] = nil
+        removed.insert(word)
+    }
+
+    // u8 score on the same scale as lexicon.bin (see SCORE_SCALE in build_lexicon.py)
+    static func score(forFrequency perBillion: Double) -> Int {
+        max(1, min(255, Int((log2(1 + perBillion) * 9).rounded())))
+    }
+}
+
+// loads/saves the JSON. Prefers the app group (shared with the app, needs Full Access) and falls
+// back to the keyboard's own container, so adding words still works without Full Access.
+@MainActor
+final class UserDictionaryStore {
+    nonisolated static let fileName = "userdict.json"
+
+    private(set) var dictionary: UserDictionary
+    private let locations: [URL]
+
+    init(locations: [URL] = UserDictionaryStore.defaultLocations()) {
+        self.locations = locations
+        self.dictionary = locations.lazy.compactMap(Self.load).first ?? UserDictionary()
+    }
+
+    func update(_ change: (inout UserDictionary) -> Void) {
+        change(&dictionary)
+        save()
+    }
+
+    private func save() {
+        guard let json = try? JSONEncoder().encode(dictionary) else { return }
+        for url in locations {
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try json.write(to: url, options: .atomic)
+                return
+            } catch {
+                continue  // no Full Access -> app group isn't writable, try the next one
+            }
+        }
+    }
+
+    private static func load(_ url: URL) -> UserDictionary? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(UserDictionary.self, from: data)
+    }
+
+    nonisolated static func defaultLocations() -> [URL] {
+        var urls: [URL] = []
+        if let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: SharedSettings.appGroupID) {
+            urls.append(group.appendingPathComponent("Dictionary").appendingPathComponent(fileName))
+        }
+        if let local = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            urls.append(local.appendingPathComponent(fileName))
+        }
+        return urls
+    }
+}
