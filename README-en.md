@@ -35,7 +35,7 @@ SW2b:
 <img width="563" height="1218" alt="‏لقطة شاشة ٢٠٢٥-١١-٠٤ في ٠٢ ١٢ ٣٧" src="https://github.com/user-attachments/assets/dbc03f01-db11-4a50-b20e-4e6f1d47e96a" />
 
 ## Development
-- [ ] MVP
+- [x] MVP
   - [x] Double tap Shavian keys for their paired character (e.g. 𐑑 -> 𐑛)
   - [x] Swipe space to the right for enter & to the left for tab
   - [x] Drag on delete to slide cursor back and forth (mixed feelings about this UX)
@@ -56,47 +56,50 @@ SW2b:
             where you 'un-tap' like how diacretics and punctuation works in the native ios KB
       - [x] SOMETIMES (always at start-up, not ideal) tapping and double tapping does not work UNTIL you use the mode picker
     - [x] The mode switcher placement needs to behave smartly across different displays (optimized for 12 mini)
-  - [ ] App UX UI
+  - [x] App UX UI
     - [x] settings toggles with state change for altering keyboard behavior?
        - [x] switch backspace and space
        - [x] translit toggle
        - [x] proofing toggle
     - [x] text playground
     - [x] shavian localization (press a button to flip between shavian and english settings page)
-  - [ ] QWERTY mode
+  - [x] QWERTY mode
     - [x] You can type in CAPS, and use backspace
-    - [ ] Add spacebar
-    - [ ] Make it so shift works (use pair dictionary, maybe?)
-  - [ ] '·' key, when held, should bring up some basic punctuation options (, . ! ? « »)?
-- [ ] Intelligence
+    - [x] Add spacebar
+    - [x] Make it so shift works (use pair dictionary, maybe?)
+  - [x] '·' key, when held, should bring up some basic punctuation options (, . ! ? « »)?
+- [x] Intelligence
   - [x] UI
     - [x] Design UI icons for displaying that the currently typed word is within the dictionary (dict.check), not in the dictionary (so, addable: dict.plus), or ready to be deleted (dict.x)
     - [x] Make row as close to native ios autocorrect as possible (3 part bar with small button on the right)
-    - [ ] Intelligently put corrections vs predictions in the 3 options, highlight either prediction or correction based if likelihood crosses a threshold WHILE the current word is NOT in the dictionary
-  - [ ] Autocorrect
-    - [ ] Native swift simple edit steps (deletion, transposition, replacement, insertion) based error checking
-      - [ ] READ [this great description of a spell checker](https://www.norvig.com/spell-correct.html) and [this implementation in swift](https://airspeedvelocity.net/2015/05/02/spelling/)
-      - [ ] now make it, native to swift. NEED RELIABLE DICT FIRST
-  - [ ] Predictive text
-    - [ ] Trie's for shavian words with frequency attached to any leaves [helpful blog post?](https://holyswift.app/trie-in-swift-autocorrect-data-structure-now-you-know-what-to-blame/)
-  - [ ] Dictionary (used by both predictions & autocorrect)
-    - [ ] Text corpus in Shavian for word frequency?
-    - [ ] Organized by relevance
-      - [ ] general dict
-      - [ ] proper nouns
-        - [ ] names
-        - [ ] place names
-      - [ ] initialisms
-      - [ ] user dict (for added words)
+    - [x] Intelligently put corrections vs predictions in the 3 options, highlight either prediction or correction based if likelihood crosses a threshold WHILE the current word is NOT in the dictionary
+  - [x] Autocorrect
+    - [x] Native swift simple edit steps (deletion, transposition, replacement, insertion) based error checking
+      - [x] READ [this great description of a spell checker](https://www.norvig.com/spell-correct.html) and [this implementation in swift](https://airspeedvelocity.net/2015/05/02/spelling/)
+      - [x] now make it, native to swift. NEED RELIABLE DICT FIRST
+    - [x] keyboard-aware typo costs (neighbouring keys, double-tap misses, vowel pairs that sound alike), one-edit autocorrect with a confidence margin, undo by backspace, repeated undos teach it to stop
+  - [x] Predictive text
+    - [x] Trie's for shavian words with frequency attached to any leaves [helpful blog post?](https://holyswift.app/trie-in-swift-autocorrect-data-structure-now-you-know-what-to-blame/)
+      - [x] memory-mapped, no trie on the Swift heap (lexicon.bin)
+    - [x] next-word prediction from 1-2 word context (ngram.bin), plus on-device learning from the user's own typing
+  - [x] Dictionary (used by both predictions & autocorrect)
+    - [x] Text corpus in Shavian for word frequency? (ReadLex + shaw-spell + enwiki, tatoeba n-grams; see SCRIPTS/data/SOURCES.md)
+    - [x] Organized by relevance
+      - [x] general dict
+      - [x] proper nouns
+        - [x] names
+        - [ ] place names (proper nouns are one bucket, not split)
+      - [x] initialisms
+      - [x] user dict (for added words)
 - [ ] Extras
-  - [ ] Use the top 'predictions' row in QWERTY for in-keyboard English -> Shavian transliteration
-    - [ ] Dechifro or Ormin's transliterator?? Which is most easily rewritten in Swift and has a minimum of dependencies?
+  - [x] Use the top 'predictions' row in QWERTY for in-keyboard English -> Shavian transliteration
+    - [x] built from the bundled ReadLex-derived table (translit.bin) with british/american ranking, not dechifro/ormin
     - [x] UI for this
       - [x] translate icon
-      - [ ] pretty and usable selection method
-      - [ ] auto transliterate button
-  - [ ] Some settings options in main app window
+      - [x] pretty and usable selection method
+      - [x] auto transliterate button
+  - [x] ·𐑖𐑷 → abc: write finished Shavian words out in english while typing (homophones picked from context, undo with backspace, teach english spellings for unknown words)
+  - [x] Some settings options in main app window
     - [x] Figure out swift containers, figure out how setting file should be managed, figure out what settings are realistic to give user control over
     - [x] Let user choose whether to have SPC-DEL or DEL-SPC
     - [ ] Maybe let user turn off QWERTY mode? or switch it to colemak
-    - [ ]
