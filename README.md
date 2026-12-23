@@ -54,51 +54,51 @@ SW2b:
   - [x] 𐑥𐑴𐑛 𐑕𐑢𐑦𐑗𐑼
     - [x] 𐑑𐑨𐑐𐑦𐑙 𐑕𐑢𐑦𐑗𐑩𐑟 𐑑 𐑷𐑤𐑑𐑼𐑯𐑱𐑑 𐑒𐑰𐑟 (𐑕𐑳𐑚𐑥𐑴𐑛)
     - [x] 𐑛𐑳𐑚𐑩𐑤 𐑑𐑨𐑐𐑦𐑙 (<0.3𐑟) 𐑕𐑢𐑦𐑗𐑩𐑟 𐑚𐑦𐑑𐑢𐑰𐑯 ·𐑖𐑱𐑝𐑾𐑯 𐑯 𐑯𐑳𐑥𐑟/𐑕𐑦𐑥𐑟 (𐑯 𐑚𐑨𐑒 𐑑 ·𐑖𐑱𐑝𐑾𐑯 𐑦𐑓 𐑦𐑯 ·𐑒𐑢𐑻𐑑𐑦)
-    - [x] When held brings up small mode picker for Shavian/Numbers & Symbols/QWERTY boards
-      - [x] Refactor switcher so it works as a drag gesture when held that autoselects 'button'
-            where you 'un-tap' like how diacretics and punctuation works in the native ios KB
-      - [x] SOMETIMES (always at start-up, not ideal) tapping and double tapping does not work UNTIL you use the mode picker
-    - [x] The mode switcher placement needs to behave smartly across different displays (optimized for 12 mini)
-  - [x] QWERTY mode
-    - [x] You can type in CAPS, and use backspace
-    - [x] Add spacebar
-    - [x] Make it so shift works (use pair dictionary, maybe?)
-  - [x] '·' key, when held, should bring up some basic punctuation options (, . ! ? « »)?
-- [x] Intelligence
+    - [x] 𐑢𐑧𐑯 𐑣𐑧𐑤𐑛 𐑚𐑮𐑦𐑙𐑟 𐑳𐑐 𐑕𐑥𐑷𐑤 𐑥𐑴𐑛 𐑐𐑦𐑒𐑼 𐑓 𐑖𐑱𐑝𐑾𐑯/𐑯𐑳𐑥𐑚𐑼𐑟 & 𐑕𐑦𐑥𐑚𐑩𐑤𐑟/QWERTY 𐑚𐑹𐑛𐑟
+      - [x] 𐑮𐑰𐑓𐑨𐑒𐑑𐑼 𐑕𐑢𐑦𐑗𐑼 𐑕𐑴 𐑦𐑑 𐑢𐑻𐑒𐑕 𐑨𐑟 𐑩 𐑛𐑮𐑨𐑜 𐑡𐑧𐑕𐑗𐑼 𐑢𐑧𐑯 𐑣𐑧𐑤𐑛 𐑞𐑨𐑑 𐑷𐑑𐑴𐑕𐑦𐑤𐑧𐑒𐑑𐑕 '𐑚𐑳𐑑𐑩𐑯'
+            𐑢𐑺 𐑿 '𐑿𐑧𐑯-𐑑𐑨𐑐' 𐑤𐑲𐑒 𐑣𐑬 diacretics 𐑯 𐑐𐑳𐑙𐑒𐑗𐑫𐑱𐑖𐑩𐑯 𐑢𐑻𐑒𐑕 𐑦𐑯 𐑞 𐑯𐑱𐑑𐑦𐑝 ios KB
+      - [x] 𐑕𐑳𐑥𐑑𐑲𐑥𐑟 (𐑷𐑤𐑢𐑱𐑟 𐑨𐑑 𐑕𐑑𐑸𐑑-𐑳𐑐, 𐑯𐑪𐑑 𐑲𐑛𐑾𐑤) 𐑑𐑨𐑐𐑦𐑙 𐑯 𐑛𐑳𐑚𐑩𐑤 𐑑𐑨𐑐𐑦𐑙 𐑛𐑳𐑟 𐑯𐑪𐑑 𐑢𐑻𐑒 𐑩𐑯𐑑𐑦𐑤 𐑿 𐑿𐑟 𐑞 𐑥𐑴𐑛 𐑐𐑦𐑒𐑼
+    - [x] 𐑞 𐑥𐑴𐑛 𐑕𐑢𐑦𐑗𐑼 𐑐𐑤𐑱𐑕𐑥𐑩𐑯𐑑 𐑯𐑰𐑛𐑟 𐑑 𐑚𐑦𐑣𐑱𐑝 𐑕𐑥𐑸𐑑𐑤𐑦 𐑩𐑒𐑮𐑪𐑕 𐑛𐑦𐑓𐑼𐑩𐑯𐑑 𐑛𐑦𐑕𐑐𐑤𐑱𐑟 (𐑪𐑐𐑑𐑦𐑥𐑲𐑟𐑛 𐑓 12 𐑥𐑦𐑯𐑦)
+  - [x] QWERTY 𐑥𐑴𐑛
+    - [x] 𐑿 𐑒𐑨𐑯 𐑑𐑲𐑐 𐑦𐑯 𐑒𐑨𐑐𐑕, 𐑯 𐑿𐑟 𐑚𐑨𐑒𐑕𐑐𐑱𐑕
+    - [x] 𐑨𐑛 𐑕𐑐𐑱𐑕𐑚𐑸
+    - [x] 𐑥𐑱𐑒 𐑦𐑑 𐑕𐑴 𐑖𐑦𐑓𐑑 𐑢𐑻𐑒𐑕 (𐑿𐑟 𐑐𐑺 𐑛𐑦𐑒𐑖𐑩𐑯𐑼𐑦, 𐑥𐑱𐑚𐑰?)
+  - [x] '·' 𐑒𐑰, 𐑢𐑧𐑯 𐑣𐑧𐑤𐑛, 𐑖𐑫𐑛 𐑚𐑮𐑦𐑙 𐑳𐑐 𐑕𐑳𐑥 𐑚𐑱𐑕𐑦𐑒 𐑐𐑳𐑙𐑒𐑗𐑫𐑱𐑖𐑩𐑯 𐑪𐑐𐑖𐑩𐑯𐑟 (, . ! ? « »)?
+- [x] 𐑦𐑯𐑑𐑧𐑤𐑦𐑡𐑩𐑯𐑕
   - [x] UI
-    - [x] Design UI icons for displaying that the currently typed word is within the dictionary (dict.check), not in the dictionary (so, addable: dict.plus), or ready to be deleted (dict.x)
-    - [x] Make row as close to native ios autocorrect as possible (3 part bar with small button on the right)
-    - [x] Intelligently put corrections vs predictions in the 3 options, highlight either prediction or correction based if likelihood crosses a threshold WHILE the current word is NOT in the dictionary
-  - [x] Autocorrect
-    - [x] Native swift simple edit steps (deletion, transposition, replacement, insertion) based error checking
-      - [x] READ [this great description of a spell checker](https://www.norvig.com/spell-correct.html) and [this implementation in swift](https://airspeedvelocity.net/2015/05/02/spelling/)
-      - [x] now make it, native to swift. NEED RELIABLE DICT FIRST
-    - [x] keyboard-aware typo costs (neighbouring keys, double-tap misses, vowel pairs that sound alike), one-edit autocorrect with a confidence margin, undo by backspace, repeated undos teach it to stop
-  - [x] Predictive text
-    - [x] Trie's for shavian words with frequency attached to any leaves [helpful blog post?](https://holyswift.app/trie-in-swift-autocorrect-data-structure-now-you-know-what-to-blame/)
-      - [x] memory-mapped, no trie on the Swift heap (lexicon.bin)
-    - [x] next-word prediction from 1-2 word context (ngram.bin), plus on-device learning from the user's own typing
-  - [x] Dictionary (used by both predictions & autocorrect)
-    - [x] Text corpus in Shavian for word frequency? (ReadLex + shaw-spell + enwiki, tatoeba n-grams; see SCRIPTS/data/SOURCES.md)
-    - [x] Organized by relevance
-      - [x] general dict
-      - [x] proper nouns
-        - [x] names
-        - [ ] place names (proper nouns are one bucket, not split)
-      - [x] initialisms
-      - [x] user dict (for added words)
-- [ ] Extras
-  - [x] Use the top 'predictions' row in QWERTY for in-keyboard English -> Shavian transliteration
-    - [x] built from the bundled ReadLex-derived table (translit.bin) with british/american ranking, not dechifro/ormin
-    - [x] UI for this
-      - [x] translate icon
-      - [x] pretty and usable selection method
-      - [x] auto transliterate button
-  - [x] ·𐑖𐑷 → abc: write finished Shavian words out in english while typing (homophones picked from context, undo with backspace, teach english spellings for unknown words)
-  - [x] Some settings options in main app window
-    - [x] Figure out swift containers, figure out how setting file should be managed, figure out what settings are realistic to give user control over
-    - [x] Let user choose whether to have SPC-DEL or DEL-SPC
-    - [ ] Maybe let user turn off QWERTY mode? or switch it to colemak
+    - [x] 𐑛𐑦𐑟𐑲𐑯 UI 𐑲𐑒𐑪𐑯𐑟 𐑓 𐑛𐑦𐑕𐑐𐑤𐑱𐑦𐑙 𐑞𐑨𐑑 𐑞 𐑒𐑳𐑮𐑩𐑯𐑑𐑤𐑦 𐑑𐑲𐑐𐑑 𐑢𐑻𐑛 𐑦𐑟 𐑢𐑦𐑞𐑦𐑯 𐑞 𐑛𐑦𐑒𐑖𐑩𐑯𐑼𐑦 (dict.check), 𐑯𐑪𐑑 𐑦𐑯 𐑞 𐑛𐑦𐑒𐑖𐑩𐑯𐑼𐑦 (𐑕𐑴, 𐑨𐑛𐑱𐑚𐑩𐑤: dict.plus), 𐑹 𐑮𐑧𐑛𐑦 𐑑 𐑚𐑰 𐑛𐑦𐑤𐑰𐑑𐑩𐑛 (dict.x)
+    - [x] 𐑥𐑱𐑒 𐑮𐑬 𐑨𐑟 𐑒𐑤𐑴𐑕 𐑑 𐑯𐑱𐑑𐑦𐑝 ios 𐑷𐑑𐑴𐑒𐑼𐑧𐑒𐑑 𐑨𐑟 𐑐𐑪𐑕𐑩𐑚𐑩𐑤 (3 𐑐𐑸𐑑 𐑚𐑸 𐑢𐑦𐑞 𐑕𐑥𐑷𐑤 𐑚𐑳𐑑𐑩𐑯 𐑪𐑯 𐑞 𐑮𐑲𐑑)
+    - [x] 𐑦𐑯𐑑𐑧𐑤𐑦𐑡𐑩𐑯𐑑𐑤𐑦 𐑐𐑫𐑑 𐑒𐑼𐑧𐑒𐑖𐑩𐑯𐑟 𐑝𐑻𐑕𐑩𐑕 𐑐𐑮𐑦𐑛𐑦𐑒𐑖𐑩𐑯𐑟 𐑦𐑯 𐑞 3 𐑪𐑐𐑖𐑩𐑯𐑟, 𐑣𐑲𐑤𐑲𐑑 𐑲𐑞𐑼 𐑐𐑮𐑦𐑛𐑦𐑒𐑖𐑩𐑯 𐑹 𐑒𐑼𐑧𐑒𐑖𐑩𐑯 𐑚𐑱𐑕𐑑 𐑦𐑓 𐑤𐑲𐑒𐑤𐑦𐑣𐑫𐑛 𐑒𐑮𐑪𐑕𐑩𐑟 𐑩 𐑔𐑮𐑧𐑖𐑣𐑴𐑤𐑛 𐑢𐑲𐑤 𐑞 𐑒𐑳𐑮𐑩𐑯𐑑 𐑢𐑻𐑛 𐑦𐑟 𐑯𐑪𐑑 𐑦𐑯 𐑞 𐑛𐑦𐑒𐑖𐑩𐑯𐑼𐑦
+  - [x] 𐑷𐑑𐑴𐑒𐑼𐑧𐑒𐑑
+    - [x] 𐑯𐑱𐑑𐑦𐑝 swift 𐑕𐑦𐑥𐑐𐑩𐑤 𐑧𐑛𐑦𐑑 𐑕𐑑𐑧𐑐𐑕 (𐑛𐑦𐑤𐑰𐑖𐑩𐑯, 𐑑𐑮𐑨𐑯𐑕𐑐𐑩𐑟𐑦𐑖𐑩𐑯, 𐑮𐑦𐑐𐑤𐑱𐑕𐑥𐑩𐑯𐑑, 𐑦𐑯𐑕𐑻𐑖𐑩𐑯) 𐑚𐑱𐑕𐑑 𐑧𐑮𐑼 𐑗𐑧𐑒𐑦𐑙
+      - [x] 𐑮𐑰𐑛 [𐑞𐑦𐑕 𐑜𐑮𐑱𐑑 𐑛𐑦𐑕𐑒𐑮𐑦𐑐𐑖𐑩𐑯 𐑝 𐑩 𐑕𐑐𐑧𐑤 𐑗𐑧𐑒𐑼](https://www.norvig.com/spell-correct.html) 𐑯 [𐑞𐑦𐑕 𐑦𐑥𐑐𐑤𐑦𐑥𐑧𐑯𐑑𐑱𐑖𐑩𐑯 𐑦𐑯 swift](https://airspeedvelocity.net/2015/05/02/spelling/)
+      - [x] 𐑯𐑬 𐑥𐑱𐑒 𐑦𐑑, 𐑯𐑱𐑑𐑦𐑝 𐑑 swift. 𐑯𐑰𐑛 𐑮𐑦𐑤𐑲𐑩𐑚𐑩𐑤 DICT 𐑓𐑻𐑕𐑑
+    - [x] 𐑒𐑰𐑚𐑹𐑛-𐑩𐑢𐑺 𐑑𐑲𐑐𐑴 𐑒𐑪𐑕𐑑𐑕 (𐑯𐑱𐑚𐑼𐑦𐑙 𐑒𐑰𐑟, 𐑛𐑳𐑚𐑩𐑤-𐑑𐑨𐑐 𐑥𐑦𐑕𐑩𐑟, 𐑝𐑬𐑩𐑤 𐑐𐑺𐑟 𐑞𐑨𐑑 𐑕𐑬𐑯𐑛 𐑩𐑤𐑲𐑒), 𐑢𐑳𐑯-𐑧𐑛𐑦𐑑 𐑷𐑑𐑴𐑒𐑼𐑧𐑒𐑑 𐑢𐑦𐑞 𐑩 𐑒𐑪𐑯𐑓𐑦𐑛𐑩𐑯𐑕 𐑥𐑸𐑡𐑦𐑯, 𐑳𐑯𐑛𐑵 𐑚𐑲 𐑚𐑨𐑒𐑕𐑐𐑱𐑕, 𐑮𐑦𐑐𐑰𐑑𐑩𐑛 𐑳𐑯𐑛𐑵𐑟 𐑑𐑰𐑗 𐑦𐑑 𐑑 𐑕𐑑𐑪𐑐
+  - [x] Predictive 𐑑𐑧𐑒𐑕𐑑
+    - [x] Trie's 𐑓 𐑖𐑱𐑝𐑾𐑯 𐑢𐑻𐑛𐑟 𐑢𐑦𐑞 𐑓𐑮𐑰𐑒𐑢𐑩𐑯𐑕𐑦 𐑩𐑑𐑨𐑗𐑑 𐑑 𐑧𐑯𐑦 𐑤𐑰𐑝𐑟 [𐑣𐑧𐑤𐑐𐑓𐑩𐑤 𐑚𐑤𐑪𐑜 𐑐𐑴𐑕𐑑?](https://holyswift.app/trie-in-swift-autocorrect-data-structure-now-you-know-what-to-blame/)
+      - [x] 𐑥𐑧𐑥𐑼𐑦-𐑥𐑨𐑐𐑑, 𐑯𐑴 trie 𐑪𐑯 𐑞 Swift 𐑣𐑰𐑐 (lexicon.bin)
+    - [x] 𐑯𐑧𐑒𐑕𐑑-𐑢𐑻𐑛 𐑐𐑮𐑦𐑛𐑦𐑒𐑖𐑩𐑯 𐑓𐑮𐑪𐑥 1-2 𐑢𐑻𐑛 𐑒𐑪𐑯𐑑𐑧𐑒𐑕𐑑 (ngram.bin), 𐑐𐑤𐑳𐑕 𐑪𐑯-𐑛𐑦𐑝𐑲𐑕 𐑤𐑻𐑯𐑦𐑙 𐑓𐑮𐑪𐑥 𐑞 𐑿𐑟𐑼𐑟 𐑴𐑯 𐑑𐑲𐑐𐑦𐑙
+  - [x] 𐑛𐑦𐑒𐑖𐑩𐑯𐑼𐑦 (𐑿𐑟𐑛 𐑚𐑲 𐑚𐑴𐑔 𐑐𐑮𐑦𐑛𐑦𐑒𐑖𐑩𐑯𐑟 & 𐑷𐑑𐑴𐑒𐑼𐑧𐑒𐑑)
+    - [x] 𐑑𐑧𐑒𐑕𐑑 𐑒𐑹𐑐𐑩𐑕 𐑦𐑯 𐑖𐑱𐑝𐑾𐑯 𐑓 𐑢𐑻𐑛 𐑓𐑮𐑰𐑒𐑢𐑩𐑯𐑕𐑦? (ReadLex + shaw-spell + enwiki, tatoeba n-grams; 𐑕𐑰 SCRIPTS/data/SOURCES.md)
+    - [x] 𐑹𐑜𐑩𐑯𐑲𐑟𐑛 𐑚𐑲 𐑮𐑧𐑤𐑩𐑝𐑩𐑯𐑕
+      - [x] 𐑡𐑧𐑯𐑼𐑩𐑤 dict
+      - [x] 𐑐𐑮𐑪𐑐𐑼 𐑯𐑬𐑯𐑟
+        - [x] 𐑯𐑱𐑥𐑟
+        - [ ] 𐑐𐑤𐑱𐑕 𐑯𐑱𐑥𐑟 (𐑐𐑮𐑪𐑐𐑼 𐑯𐑬𐑯𐑟 𐑸 𐑢𐑳𐑯 𐑚𐑳𐑒𐑩𐑑, 𐑯𐑪𐑑 𐑕𐑐𐑤𐑦𐑑)
+      - [x] 𐑦𐑯𐑦𐑖𐑩𐑤𐑦𐑟𐑩𐑥𐑟
+      - [x] 𐑿𐑟𐑼 dict (𐑓 𐑨𐑛𐑩𐑛 𐑢𐑻𐑛𐑟)
+- [ ] 𐑧𐑒𐑕𐑑𐑮𐑩𐑟
+  - [x] 𐑿𐑟 𐑞 𐑑𐑪𐑐 '𐑐𐑮𐑦𐑛𐑦𐑒𐑖𐑩𐑯𐑟' 𐑮𐑬 𐑦𐑯 QWERTY 𐑓 𐑦𐑯-𐑒𐑰𐑚𐑹𐑛 𐑦𐑙𐑜𐑤𐑦𐑖 -> 𐑖𐑱𐑝𐑾𐑯 𐑑𐑮𐑨𐑯𐑟𐑤𐑦𐑑𐑼𐑱𐑖𐑩𐑯
+    - [x] 𐑚𐑦𐑤𐑑 𐑓𐑮𐑪𐑥 𐑞 𐑚𐑳𐑯𐑛𐑩𐑤𐑛 ReadLex-derived 𐑑𐑱𐑚𐑩𐑤 (translit.bin) 𐑢𐑦𐑞 𐑚𐑮𐑦𐑑𐑦𐑖/𐑩𐑥𐑧𐑮𐑦𐑒𐑩𐑯 𐑮𐑨𐑙𐑒𐑦𐑙, 𐑯𐑪𐑑 dechifro/ormin
+    - [x] UI 𐑓 𐑞𐑦𐑕
+      - [x] 𐑑𐑮𐑨𐑯𐑟𐑤𐑱𐑑 𐑲𐑒𐑪𐑯
+      - [x] 𐑐𐑮𐑦𐑑𐑦 𐑯 𐑿𐑟𐑩𐑚𐑩𐑤 𐑕𐑦𐑤𐑧𐑒𐑖𐑩𐑯 𐑥𐑧𐑔𐑩𐑛
+      - [x] 𐑷𐑑𐑴 𐑑𐑮𐑨𐑯𐑟𐑤𐑦𐑑𐑼𐑱𐑑 𐑚𐑳𐑑𐑩𐑯
+  - [x] ·𐑖𐑷 → abc: 𐑮𐑲𐑑 𐑓𐑦𐑯𐑦𐑖𐑑 𐑖𐑱𐑝𐑾𐑯 𐑢𐑻𐑛𐑟 𐑬𐑑 𐑦𐑯 𐑦𐑙𐑜𐑤𐑦𐑖 𐑢𐑲𐑤 𐑑𐑲𐑐𐑦𐑙 (𐑣𐑪𐑥𐑩𐑓𐑴𐑯𐑟 𐑐𐑦𐑒𐑑 𐑓𐑮𐑪𐑥 𐑒𐑪𐑯𐑑𐑧𐑒𐑕𐑑, 𐑳𐑯𐑛𐑵 𐑢𐑦𐑞 𐑚𐑨𐑒𐑕𐑐𐑱𐑕, 𐑑𐑰𐑗 𐑦𐑙𐑜𐑤𐑦𐑖 𐑕𐑐𐑧𐑤𐑦𐑙𐑟 𐑓 𐑳𐑯𐑯𐑴𐑯 𐑢𐑻𐑛𐑟)
+  - [x] 𐑕𐑳𐑥 𐑕𐑧𐑑𐑦𐑙𐑟 𐑪𐑐𐑖𐑩𐑯𐑟 𐑦𐑯 𐑥𐑱𐑯 𐑨𐑐 𐑢𐑦𐑯𐑛𐑴
+    - [x] 𐑓𐑦𐑜𐑼 𐑬𐑑 swift 𐑒𐑩𐑯𐑑𐑱𐑯𐑼𐑟, 𐑓𐑦𐑜𐑼 𐑬𐑑 𐑣𐑬 𐑕𐑧𐑑𐑦𐑙 𐑓𐑲𐑤 𐑖𐑫𐑛 𐑚𐑰 𐑥𐑨𐑯𐑦𐑡𐑛, 𐑓𐑦𐑜𐑼 𐑬𐑑 𐑢𐑪𐑑 𐑕𐑧𐑑𐑦𐑙𐑟 𐑸 𐑮𐑾𐑤𐑦𐑕𐑑𐑦𐑒 𐑑 𐑜𐑦𐑝 𐑿𐑟𐑼 𐑒𐑩𐑯𐑑𐑮𐑴𐑤 𐑴𐑝𐑼
+    - [x] 𐑤𐑧𐑑 𐑿𐑟𐑼 𐑗𐑵𐑟 𐑢𐑧𐑞𐑼 𐑑 𐑣𐑨𐑝 SPC-DEL 𐑹 DEL-SPC
+    - [ ] 𐑥𐑱𐑚𐑰 𐑤𐑧𐑑 𐑿𐑟𐑼 𐑑𐑻𐑯 𐑪𐑓 QWERTY 𐑥𐑴𐑛? 𐑹 𐑕𐑢𐑦𐑗 𐑦𐑑 𐑑 colemak
 
 
 
